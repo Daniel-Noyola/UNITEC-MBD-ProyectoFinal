@@ -109,3 +109,21 @@
   color: var(--color-success);
   font-weight: 600;
 }
+
+@media (max-width: 720px) {
+  .filter-search-form {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+  }
+
+  .status-pills {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .status-pill {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+}

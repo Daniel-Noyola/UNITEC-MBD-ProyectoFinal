@@ -108,10 +108,15 @@
 
 /* Grid principal: tabla + ficha lateral de solvencia */
 .users-workspace {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr);
   gap: var(--space-lg);
   align-items: start;
+}
+
+.users-workspace>* {
+  min-width: 0;
 }
 
 .users-row {
@@ -199,6 +204,8 @@
 
 /* Ficha de Solvencia lateral */
 .solvency-panel {
+  position: sticky;
+  top: 124px;
   border-top: 4px solid var(--color-primary);
   padding: var(--space-lg);
   display: flex;
@@ -268,6 +275,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .solvency-contact-item .material-symbols-outlined {
@@ -575,7 +584,7 @@
 
 @media (max-width: 1080px) {
   .users-workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .users-filter-divider {
@@ -583,8 +592,41 @@
   }
 }
 
+@media (max-width: 720px) {
+  .users-search-form {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+  }
+
+  .solvency-panel {
+    padding: var(--space-md);
+  }
+
+  .solvency-name {
+    font-size: 20px;
+  }
+
+  .solvency-fine-alert {
+    flex-wrap: wrap;
+  }
+}
+
 @media (max-width: 560px) {
   .role-radio-grid {
     grid-template-columns: 1fr;
+  }
+
+  .initial-status-strip {
+    flex-wrap: wrap;
+  }
+
+  .modal-footer-split {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .modal-footer-actions {
+    justify-content: flex-end;
   }
 }
