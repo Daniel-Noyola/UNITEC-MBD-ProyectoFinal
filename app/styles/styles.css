@@ -431,6 +431,33 @@
   background-color: var(--color-outline);
 }
 
+.badge-error {
+  background-color: var(--color-error-container);
+  color: var(--color-on-error-container);
+}
+
+.badge-error .badge-dot {
+  background-color: var(--color-error);
+}
+
+.badge-warning {
+  background-color: var(--color-warning-container);
+  color: var(--color-on-warning-container);
+}
+
+.badge-warning .badge-dot {
+  background-color: var(--color-warning);
+}
+
+.badge-primary {
+  background-color: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+
+.badge-primary .badge-dot {
+  background-color: var(--color-primary);
+}
+
 /* Tablas */
 .table-wrap {
   overflow-x: auto;
