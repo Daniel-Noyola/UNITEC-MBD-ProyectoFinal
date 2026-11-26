@@ -113,6 +113,7 @@
 | `isbn` | `VARCHAR` | 20 | `NO` | `UK` | — | `UNIQUE` | Código normalizado internacional (ISBN-10 o ISBN-13). |
 | `anio_publicacion` | `SMALLINT UNSIGNED` | 4 | `NO` | — | — | `CHECK (anio_publicacion BETWEEN 1000 AND 2100)` | Año cronológico de edición de la obra. |
 | `editorial` | `VARCHAR` | 80 | `NO` | — | — | — | Empresa o sello editorial que publica la obra. |
+| `portada_ruta` | `VARCHAR` | 255 | `SÍ` | — | `NULL` | — | Ruta relativa en el servidor de la imagen de portada almacenada en `app/up/` (opcional). |
 
 ---
 
@@ -243,6 +244,7 @@ CREATE TABLE libros (
     isbn VARCHAR(20) NOT NULL,
     anio_publicacion SMALLINT UNSIGNED NOT NULL,
     editorial VARCHAR(80) NOT NULL,
+    portada_ruta VARCHAR(255) NULL DEFAULT NULL,
     CONSTRAINT uq_libros_isbn UNIQUE (isbn),
     CONSTRAINT chk_libros_anio CHECK (anio_publicacion BETWEEN 1000 AND 2100),
     CONSTRAINT fk_libros_autor FOREIGN KEY (autor_id)
@@ -337,6 +339,7 @@ Para satisfacer los requisitos obligatorios de validación de datos en dos nivel
 | `bibliotecarios.estado` | Control de acceso operativo. | `ENUM('Activo', 'Inactivo')` | Bloqueo de login en PHP si el estado es `'Inactivo'`. |
 | `libros.isbn` | Identificador bibliográfico unívoco. | `CONSTRAINT uq_libros_isbn UNIQUE` | Validación de máscara ISBN (10 o 13 dígitos) y sanitización de guiones. |
 | `libros.anio_publicacion` | Año histórico razonable. | `CHECK (anio_publicacion BETWEEN 1000 AND 2100)` | Input `min="1000" max="2100"`, comprobación con año actual en PHP. |
+| `libros.portada_ruta` | Ruta segura de portada en `app/up/`. | `VARCHAR(255) NULL` | Validación en PHP de tipo MIME (`image/jpeg`, `image/png`, `image/webp`), extensión, tamaño máximo y guardado en `app/up/`. |
 | `ejemplares.codigo_inventario` | Marbete físico único e irrepetible. | `CONSTRAINT uq_ejemplares_codigo UNIQUE` | Validación de unicidad previa y formato alfanumérico en backend. |
 | `ejemplares.disponibilidad` | Estatus operativo de circulación. | `ENUM('Disponible', 'Prestado', ...)` | Comprobación de estado `'Disponible'` antes de autorizar préstamo. |
 | `prestamos.fechas` | Fecha compromiso igual o posterior a salida. | `CHECK (fecha_compromiso >= fecha_salida)` | Validación frontend `min="fecha_salida"` y verificación cronológica `strtotime()` en PHP. |

@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS libros (
     isbn VARCHAR(20) NOT NULL UNIQUE,
     anio_publicacion SMALLINT UNSIGNED NOT NULL,
     editorial VARCHAR(80) NOT NULL,
+    portada_ruta VARCHAR(255) NULL DEFAULT NULL,
     CHECK (anio_publicacion BETWEEN 1000 AND 2100),
     FOREIGN KEY (autor_id) REFERENCES autores(id)
         ON UPDATE CASCADE

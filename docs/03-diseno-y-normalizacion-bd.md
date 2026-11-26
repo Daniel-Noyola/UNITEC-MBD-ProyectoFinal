@@ -370,6 +370,7 @@ Catálogo de obras intelectuales registradas en el sistema (título y metadatos 
 - `isbn`: Número Estándar Internacional del Libro (único a nivel editorial).
 - `anio_publicacion`: Año de edición del material.
 - `editorial`: Casa editorial responsable de la publicación.
+- `portada_ruta`: Ruta relativa en el servidor de la imagen de portada guardada en `app/up/` (opcional, `NULL` si no cuenta con portada).
 - `id_autor` [FK]: Llave foránea hacia `AUTORES(id_autor)`.
 - `id_categoria` [FK]: Llave foránea hacia `CATEGORIAS(id_categoria)`.
 
@@ -454,6 +455,7 @@ LIBROS (
     isbn,
     anio_publicacion,
     editorial,
+    portada_ruta,
     id_autor [FK] -> AUTORES.id_autor,
     id_categoria [FK] -> CATEGORIAS.id_categoria
 )

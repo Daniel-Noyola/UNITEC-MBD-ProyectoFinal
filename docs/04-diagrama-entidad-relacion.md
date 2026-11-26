@@ -131,6 +131,7 @@ erDiagram
         varchar isbn
         int anio_publicacion
         varchar editorial
+        varchar portada_ruta
     }
 
     EJEMPLARES {

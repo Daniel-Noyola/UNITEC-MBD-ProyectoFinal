@@ -108,7 +108,7 @@ Los requerimientos funcionales describen los comportamientos y servicios fundame
 - **Módulo:** Catálogo Bibliográfico
 - **Prioridad:** Alta
 - **Descripción:** El sistema permitirá al bibliotecario dar de alta, consultar, actualizar y dar de baja lógica títulos bibliográficos.
-- **Entradas:** Título, Autor(es), Editorial, Año de edición, Número de edición, ISBN (código de 10 o 13 dígitos numéricos) y Género/Categoría.
+- **Entradas:** Título, Autor(es), Editorial, Año de edición, ISBN (código de 10 o 13 dígitos numéricos), Género/Categoría e Imagen de portada opcional (archivo almacenado en `app/up/` cuya ruta relativa se guarda en BD).
 - **Salidas:** Registro de libro creado/actualizado, mensaje de confirmación y catálogo actualizado.
 - **Reglas Asociadas:** RN-01. El ISBN debe ser único en el sistema.
 
