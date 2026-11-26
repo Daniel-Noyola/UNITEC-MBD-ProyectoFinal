@@ -1,0 +1,410 @@
+/* Estilos específicos del módulo Sanciones y Multas */
+
+.fines-analytics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: var(--space-lg);
+  align-items: stretch;
+}
+
+.fines-kpi-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+
+.fines-kpi-card {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-sm);
+}
+
+.fines-kpi-header {
+  padding: 10px var(--space-lg);
+  border-bottom: 1px solid var(--color-outline-variant);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.fines-kpi-header.is-error {
+  background-color: rgba(254, 226, 226, 0.75);
+  color: var(--color-on-error-container);
+}
+
+.fines-kpi-header.is-success {
+  background-color: rgba(220, 252, 231, 0.75);
+  color: var(--color-on-success-container);
+}
+
+.fines-kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fines-kpi-icon {
+  font-size: 18px;
+}
+
+.fines-kpi-body {
+  padding: var(--space-lg);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-xs);
+}
+
+.fines-kpi-value {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.3px;
+  font-weight: 600;
+}
+
+.fines-kpi-value.is-error {
+  color: var(--color-error);
+}
+
+.fines-kpi-value.is-success {
+  color: var(--color-success);
+}
+
+.fines-kpi-caption {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-on-surface-variant);
+}
+
+/* Tarjeta de gráfica mensual (ApexCharts) */
+.fines-chart-card {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-sm);
+}
+
+.fines-chart-header {
+  padding: var(--space-md) var(--space-lg);
+  background-color: var(--color-surface-container);
+  border-bottom: 1px solid var(--color-outline-variant);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.fines-chart-title {
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.1px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.fines-chart-subtitle {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-on-surface-variant);
+}
+
+.fines-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.fines-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+}
+
+.fines-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+}
+
+.fines-legend-dot.is-collected {
+  background-color: var(--color-success);
+}
+
+.fines-legend-dot.is-generated {
+  background-color: var(--color-error);
+}
+
+.fines-chart-body {
+  padding: var(--space-lg);
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.fines-chart-canvas {
+  width: 100%;
+  min-height: 240px;
+}
+
+/* Tabla y filtros de sanciones */
+.fines-table-card {
+  overflow: hidden;
+}
+
+.fines-toolbar {
+  padding: var(--space-md);
+  border-bottom: 1px solid var(--color-outline-variant);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.fines-search-form {
+  flex: 1;
+  min-width: 240px;
+  max-width: 420px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.fines-search-icon {
+  position: absolute;
+  left: 12px;
+  font-size: 18px;
+  color: var(--color-on-surface-variant);
+  pointer-events: none;
+}
+
+.fines-search-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px 0 38px;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-on-surface);
+  font-size: 13px;
+  transition: border-color var(--transition-state), box-shadow var(--transition-state);
+}
+
+.fines-search-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.16);
+}
+
+.fines-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fines-filter-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+  margin-right: 2px;
+}
+
+.filter-chip {
+  padding: 5px 11px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  background-color: var(--color-surface-container);
+  color: var(--color-on-surface-variant);
+  transition: background-color var(--transition-state), color var(--transition-state);
+}
+
+.filter-chip:hover {
+  color: var(--color-on-surface);
+}
+
+.filter-chip-success {
+  background-color: var(--color-success-container);
+  color: var(--color-on-success-container);
+}
+
+.filter-chip-error {
+  background-color: var(--color-error-container);
+  color: var(--color-on-error-container);
+}
+
+.filter-chip.is-active {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.fine-folio {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+}
+
+.fine-date {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-on-surface-variant);
+}
+
+.fine-user-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-on-surface);
+}
+
+.fine-user-meta,
+.fine-book-meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-on-surface-variant);
+}
+
+.fine-book-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-on-surface);
+}
+
+.fine-days {
+  font-size: 13px;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+}
+
+.fine-amount {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+}
+
+.fine-librarian {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+
+.fine-librarian.is-unassigned {
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.fine-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.btn-table-icon {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-outline-variant);
+  background-color: var(--color-surface);
+  color: var(--color-on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color var(--transition-state), border-color var(--transition-state), background-color var(--transition-state);
+}
+
+.btn-table-icon .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.btn-table-icon:hover {
+  color: var(--color-secondary);
+  border-color: rgba(15, 118, 110, 0.4);
+  background-color: var(--color-surface-container-low);
+}
+
+.fine-settled-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+}
+
+.fines-clear-link {
+  margin-left: 6px;
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* Modales de liquidación */
+.fines-modal-dialog {
+  max-width: 448px;
+}
+
+.fines-modal-copy {
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--color-on-surface);
+}
+
+.fines-modal-trace {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-container-low);
+  border: 1px solid var(--color-outline-variant);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-on-surface-variant);
+}
+
+@media (max-width: 1024px) {
+  .fines-analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fines-kpi-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .fines-kpi-stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fines-kpi-header,
+  .fines-kpi-body,
+  .fines-chart-header,
+  .fines-chart-body {
+    padding: var(--space-md);
+  }
+
+  .fines-search-form {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .fines-kpi-value {
+    font-size: 24px;
+  }
+}
