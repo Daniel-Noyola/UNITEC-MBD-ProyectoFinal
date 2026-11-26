@@ -127,17 +127,19 @@
   background-color: var(--color-surface);
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-outline-variant);
-  padding: var(--space-lg);
+  overflow: hidden;
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
 }
 
 .info-card__header {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
+  padding: 10px var(--space-lg);
+  background-color: var(--color-surface-container);
+  border-bottom: 1px solid var(--color-outline-variant);
 }
 
 .info-card__header .material-symbols-outlined {
@@ -160,6 +162,7 @@
 }
 
 .metric-list {
+  padding: var(--space-lg);
   display: flex;
   flex-direction: column;
 }
@@ -269,19 +272,27 @@
   background-color: var(--color-surface);
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-outline-variant);
-  border-top: 4px solid var(--color-primary);
-  padding: var(--space-xl);
+  overflow: hidden;
   box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
 }
 
 .login-card__header {
+  padding: var(--space-lg) var(--space-xl);
+  background-color: rgba(219, 234, 254, 0.8);
+  border-bottom: 1px solid var(--color-outline-variant);
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
   text-align: center;
+}
+
+.login-card__body {
+  padding: var(--space-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
 }
 
 .login-card__title {
@@ -290,7 +301,7 @@
   line-height: 34px;
   letter-spacing: -0.3px;
   font-weight: 600;
-  color: var(--color-on-surface);
+  color: var(--color-on-primary-container);
 }
 
 .login-card__subtitle {
@@ -523,7 +534,11 @@
     padding: var(--space-md);
   }
 
-  .login-card {
+  .login-card__header {
+    padding: 18px 20px;
+  }
+
+  .login-card__body {
     padding: 20px;
     gap: var(--space-md);
   }

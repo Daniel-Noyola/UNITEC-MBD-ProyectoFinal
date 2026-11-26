@@ -327,6 +327,7 @@ $selectedBookId = $pageData->selectedBookDetail['book']['id'] ?? null;
                 </div>
               </header>
 
+              <div class="detail-body">
               <div class="detail-meta-grid">
                 <div>
                   <span class="detail-meta-label">ISBN</span>
@@ -411,6 +412,7 @@ $selectedBookId = $pageData->selectedBookDetail['book']['id'] ?? null;
                   </table>
                 </div>
               <?php endif; ?>
+              </div>
             <?php endif; ?>
           </aside>
         </div>

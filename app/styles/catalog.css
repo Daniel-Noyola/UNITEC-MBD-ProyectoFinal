@@ -205,17 +205,23 @@
 
 /* Ficha bibliográfica lateral */
 .detail-panel {
-  border-top: 4px solid var(--color-primary);
-  padding: var(--space-lg);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
   box-shadow: var(--shadow-sm);
 }
 
 .detail-header {
-  padding-bottom: var(--space-md);
+  padding: 16px 20px;
+  background-color: rgba(219, 234, 254, 0.75);
   border-bottom: 1px solid var(--color-outline-variant);
+}
+
+.detail-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .detail-header-main {
@@ -479,7 +485,8 @@
     width: 100%;
   }
 
-  .detail-panel {
+  .detail-header,
+  .detail-body {
     padding: var(--space-md);
   }
 }

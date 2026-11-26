@@ -206,20 +206,26 @@
 .solvency-panel {
   position: sticky;
   top: 124px;
-  border-top: 4px solid var(--color-primary);
-  padding: var(--space-lg);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
   box-shadow: var(--shadow-sm);
 }
 
 .solvency-header {
-  padding-bottom: var(--space-md);
+  padding: 16px 20px;
+  background-color: rgba(219, 234, 254, 0.75);
   border-bottom: 1px solid var(--color-outline-variant);
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.solvency-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .solvency-kicker-row {
@@ -599,7 +605,8 @@
     width: 100%;
   }
 
-  .solvency-panel {
+  .solvency-header,
+  .solvency-body {
     padding: var(--space-md);
   }
 

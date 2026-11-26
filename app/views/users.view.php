@@ -345,6 +345,7 @@ $selectedUserId = $pageData->selectedSolvency['user']['id'] ?? null;
                 </p>
               </header>
 
+              <div class="solvency-body">
               <div class="solvency-info-box">
                 <div class="solvency-info-row">
                   <span class="solvency-contact-item">
@@ -436,6 +437,7 @@ $selectedUserId = $pageData->selectedSolvency['user']['id'] ?? null;
                   <?php endif; ?>
                 </div>
               </footer>
+              </div>
             <?php endif; ?>
           </aside>
         </div>

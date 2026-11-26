@@ -107,6 +107,7 @@ $badgeVariantClass = $pageData->dbStatus->connected ? 'status-badge--success' : 
                         </p>
                     </header>
 
+                    <div class="login-card__body">
                     <?php if (!$pageData->dbStatus->connected && $pageData->error === null): ?>
                         <div class="alert-box alert-box--error" role="alert">
                             <span class="material-symbols-outlined">database_off</span>
@@ -188,6 +189,7 @@ $badgeVariantClass = $pageData->dbStatus->connected ? 'status-badge--success' : 
                             Acceso exclusivo para personal bibliotecario activo. Toda operación queda registrada bajo su número de empleado.
                         </p>
                     </footer>
+                    </div>
                 </article>
             </section>
 
