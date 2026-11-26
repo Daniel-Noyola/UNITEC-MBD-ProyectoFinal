@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../db/connection.php';
+require_once __DIR__ . '/../db/repositories/dashboard_repo.php';
 require_once __DIR__ . '/../helpers/auth.php';
 
 if (isset($_GET['logout']) && $_GET['logout'] === '1') {
@@ -11,22 +13,93 @@ if (isset($_GET['logout']) && $_GET['logout'] === '1') {
 
 requireAuthentication('login.php');
 
-$librarian = getAuthenticatedLibrarian();
-$escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
-?>
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard — Sistema de Gestión Bibliotecaria</title>
-</head>
-<body>
-    <!-- Archivo placeholder para recibir la redirección del login; la vista completa se construirá en su propia rama. -->
-    <main>
-        <h1>Dashboard (En construcción)</h1>
-        <p>Sesión iniciada como: <?= $escape((string) ($librarian['nombre_completo'] ?? '')) ?> (<?= $escape((string) ($librarian['num_empleado'] ?? '')) ?>)</p>
-        <p><a href="dashboard.php?logout=1">Cerrar sesión</a></p>
-    </main>
-</body>
-</html>
+$currentLibrarian = getAuthenticatedLibrarian();
+if ($currentLibrarian === null) {
+    header('Location: login.php');
+    exit;
+}
+
+$rawRange = (string) ($_GET['range'] ?? 'hoy');
+$activeRange = in_array($rawRange, ['hoy', 'semana', 'mes'], true) ? $rawRange : 'hoy';
+
+$buildDashboardUrl = static function (string $range): string {
+    return $range === 'hoy' ? 'dashboard.php' : 'dashboard.php?' . http_build_query(['range' => $range]);
+};
+
+$dbError = null;
+$kpis = [
+    'active_loans' => 0,
+    'new_loans_in_period' => 0,
+    'available_copies' => 0,
+    'total_copies' => 0,
+    'available_percent' => 0.0,
+    'overdue_users' => 0,
+    'overdue_loans' => 0,
+    'due_today_loans' => 0,
+    'collected_fines' => 0.0,
+    'period_label' => 'hoy',
+];
+$priorityLoans = [];
+$collectionStatus = [
+    'labels' => ['Disponibles', 'En préstamo', 'Mantenimiento'],
+    'series' => [0, 0, 0],
+    'colors' => ['#15803d', '#1e3a8a', '#b45309'],
+    'total' => 0,
+];
+$circulationFlow = [
+    'subtitle' => 'Actividad reciente en mostrador (corte a Hoy)',
+    'categories' => [],
+    'loans' => [],
+    'returns' => [],
+];
+$topBooks = [
+    'categories' => [],
+    'full_titles' => [],
+    'counts' => [],
+    'has_data' => false,
+];
+
+try {
+    $kpis = getDashboardKpis($activeRange);
+    $priorityLoans = getPriorityLoans(6);
+    $collectionStatus = getCollectionStatusDistribution();
+    $circulationFlow = getCirculationFlowByRange($activeRange);
+    $topBooks = getTopRequestedBooks(5);
+} catch (Throwable $exception) {
+    $dbError = 'No fue posible consultar los indicadores del dashboard. Verifique la conexión con MySQL.';
+}
+
+$rangeOptions = [
+    ['key' => 'hoy', 'label' => 'Hoy'],
+    ['key' => 'semana', 'label' => 'Últimos 7 días'],
+    ['key' => 'mes', 'label' => 'Este mes'],
+];
+
+$rangeLinks = array_map(
+    static fn (array $option): array => [
+        'key' => $option['key'],
+        'label' => $option['label'],
+        'url' => $buildDashboardUrl($option['key']),
+        'is_active' => $activeRange === $option['key'],
+    ],
+    $rangeOptions
+);
+
+$pageData = (object) [
+    'title' => 'Dashboard y Monitoreo Operativo — Sistema de Gestión Bibliotecaria',
+    'activeNav' => 'dashboard',
+    'currentLibrarian' => $currentLibrarian,
+    'fineRatePerDay' => FINE_RATE_PER_DAY,
+    'dbError' => $dbError,
+    'activeRange' => $activeRange,
+    'rangeLinks' => $rangeLinks,
+    'kpis' => $kpis,
+    'priorityLoans' => $priorityLoans,
+    'charts' => (object) [
+        'collectionStatus' => $collectionStatus,
+        'circulationFlow' => $circulationFlow,
+        'topBooks' => $topBooks,
+    ],
+];
+
+require __DIR__ . '/../views/dashboard.view.php';
