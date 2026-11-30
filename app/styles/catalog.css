@@ -89,13 +89,14 @@
 
 /* Grid principal: tabla de obras + ficha de ejemplares */
 .catalog-workspace {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(330px, 1fr);
   gap: var(--space-lg);
   align-items: start;
 }
 
-.catalog-workspace > * {
+.catalog-workspace>* {
   min-width: 0;
 }
 
@@ -205,6 +206,8 @@
 
 /* Ficha bibliográfica lateral */
 .detail-panel {
+  position: sticky;
+  top: 124px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
