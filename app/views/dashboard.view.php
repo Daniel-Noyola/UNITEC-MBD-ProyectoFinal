@@ -13,13 +13,17 @@ declare(strict_types=1);
  *     kpis: array{
  *         active_loans: int,
  *         new_loans_in_period: int,
+ *         returns_in_period: int,
  *         available_copies: int,
  *         total_copies: int,
  *         available_percent: float,
  *         overdue_users: int,
  *         overdue_loans: int,
  *         due_today_loans: int,
+ *         due_next_3_days: int,
  *         collected_fines: float,
+ *         pending_fines: float,
+ *         pending_fines_count: int,
  *         period_label: string
  *     },
  *     priorityLoans: list<array{
@@ -40,18 +44,25 @@ declare(strict_types=1);
  *             labels: list<string>,
  *             series: list<int>,
  *             colors: list<string>,
- *             total: int
+ *             total: int,
+ *             available_count: int,
+ *             available_percent: float,
+ *             damaged_count: int,
+ *             conservation: list<array{label: string, count: int, percent: float, tone: string}>
  *         },
  *         circulationFlow: array{
  *             subtitle: string,
  *             categories: list<string>,
  *             loans: list<int>,
- *             returns: list<int>
+ *             returns: list<int>,
+ *             overdue: list<int>,
+ *             totals: array{loans: int, returns: int, overdue: int}
  *         },
- *         topBooks: array{
+ *         categoryDemand: array{
  *             categories: list<string>,
- *             full_titles: list<string>,
- *             counts: list<int>,
+ *             full_names: list<string>,
+ *             loan_counts: list<int>,
+ *             active_counts: list<int>,
  *             has_data: bool
  *         }
  *     }
@@ -74,11 +85,13 @@ $badgeClassForTone = static function (string $tone): string {
 $activeNav = $pageData->activeNav;
 $currentLibrarian = $pageData->currentLibrarian;
 $kpis = $pageData->kpis;
+$collectionStatus = $pageData->charts->collectionStatus;
+$flowTotals = $pageData->charts->circulationFlow['totals'];
 $chartsJson = json_encode(
     [
-        'collectionStatus' => $pageData->charts->collectionStatus,
+        'collectionStatus' => $collectionStatus,
         'circulationFlow' => $pageData->charts->circulationFlow,
-        'topBooks' => $pageData->charts->topBooks,
+        'categoryDemand' => $pageData->charts->categoryDemand,
     ],
     JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
 );
@@ -108,7 +121,7 @@ $chartsJson = json_encode(
           <div class="page-header-copy">
             <h1 class="page-title">Dashboard y Monitoreo Operativo</h1>
             <p class="page-subtitle">
-              Resumen de circulación, disponibilidad de acervo y control de mora en mostrador.
+              Pulso diario de mostrador, flujo de circulación, salud del acervo y control de mora.
             </p>
           </div>
 
@@ -132,13 +145,16 @@ $chartsJson = json_encode(
           </div>
         <?php endif; ?>
 
-        <!-- Banda 1: 2x2 Indicadores Clave + Accesos Rápidos de Mostrador -->
-        <div class="dashboard-band-top">
-          <section aria-label="Indicadores clave" class="dashboard-kpi-grid">
-            <article class="card dashboard-kpi-card">
+        <!-- Banda 1: Pulso del Día (4 KPIs clicables + franja de accesos rápidos) -->
+        <section aria-label="Pulso operativo del día" class="dashboard-band-pulse">
+          <div class="dashboard-kpi-grid">
+            <a href="circulation.php?tab=return" class="card dashboard-kpi-card">
               <header class="dashboard-kpi-header is-primary">
-                <h2 class="dashboard-kpi-label">Préstamos Activos</h2>
-                <span class="material-symbols-outlined dashboard-kpi-icon" aria-hidden="true">menu_book</span>
+                <span class="dashboard-kpi-title-group">
+                  <span class="material-symbols-outlined dashboard-kpi-icon" aria-hidden="true">menu_book</span>
+                  <h2 class="dashboard-kpi-label">Préstamos Activos</h2>
+                </span>
+                <span class="material-symbols-outlined dashboard-kpi-arrow" aria-hidden="true">arrow_outward</span>
               </header>
               <div class="dashboard-kpi-body">
                 <p class="dashboard-kpi-value tabular-nums"><?= number_format($kpis['active_loans']) ?></p>
@@ -146,89 +162,214 @@ $chartsJson = json_encode(
                   +<?= number_format($kpis['new_loans_in_period']) ?> <?= $escape($kpis['period_label']) ?>
                 </span>
               </div>
-            </article>
+            </a>
 
-            <article class="card dashboard-kpi-card">
-              <header class="dashboard-kpi-header is-success">
-                <h2 class="dashboard-kpi-label">Ejemplares Disponibles</h2>
-                <span class="material-symbols-outlined dashboard-kpi-icon" aria-hidden="true">inventory_2</span>
+            <a href="circulation.php?tab=return" class="card dashboard-kpi-card">
+              <header class="dashboard-kpi-header is-warning">
+                <span class="dashboard-kpi-title-group">
+                  <span class="material-symbols-outlined dashboard-kpi-icon" aria-hidden="true">event_upcoming</span>
+                  <h2 class="dashboard-kpi-label">Vencen Hoy</h2>
+                </span>
+                <span class="material-symbols-outlined dashboard-kpi-arrow" aria-hidden="true">arrow_outward</span>
               </header>
               <div class="dashboard-kpi-body">
-                <p class="dashboard-kpi-value tabular-nums"><?= number_format($kpis['available_copies']) ?></p>
-                <span class="dashboard-kpi-meta is-success tabular-nums">
-                  <?= number_format($kpis['available_percent'], 1) ?>% acervo
-                </span>
+                <p class="dashboard-kpi-value tabular-nums"><?= number_format($kpis['due_today_loans']) ?></p>
+                <?php if ($kpis['due_next_3_days'] > 0): ?>
+                  <span class="dashboard-kpi-meta is-warning tabular-nums">
+                    <?= number_format($kpis['due_next_3_days']) ?> próx. 3 días
+                  </span>
+                <?php else: ?>
+                  <span class="dashboard-kpi-meta is-neutral tabular-nums">
+                    <?= number_format($kpis['returns_in_period']) ?> devueltos <?= $escape($kpis['period_label']) ?>
+                  </span>
+                <?php endif; ?>
               </div>
-            </article>
+            </a>
 
-            <article class="card dashboard-kpi-card">
+            <a href="fines.php?status=Pendiente" class="card dashboard-kpi-card">
               <header class="dashboard-kpi-header is-error">
-                <h2 class="dashboard-kpi-label">Usuarios en Mora</h2>
-                <span class="material-symbols-outlined dashboard-kpi-icon" aria-hidden="true">person_off</span>
+                <span class="dashboard-kpi-title-group">
+                  <span class="material-symbols-outlined dashboard-kpi-icon" aria-hidden="true">person_off</span>
+                  <h2 class="dashboard-kpi-label">Usuarios en Mora</h2>
+                </span>
+                <span class="material-symbols-outlined dashboard-kpi-arrow" aria-hidden="true">arrow_outward</span>
               </header>
               <div class="dashboard-kpi-body">
                 <p class="dashboard-kpi-value tabular-nums"><?= number_format($kpis['overdue_users']) ?></p>
-                <span class="dashboard-kpi-meta is-error tabular-nums">
-                  <?php if ($kpis['overdue_loans'] > 0): ?>
+                <?php if ($kpis['overdue_loans'] > 0): ?>
+                  <span class="dashboard-kpi-meta is-error tabular-nums">
                     <?= number_format($kpis['overdue_loans']) ?> vencido<?= $kpis['overdue_loans'] === 1 ? '' : 's' ?>
-                  <?php else: ?>
-                    <?= number_format($kpis['due_today_loans']) ?> vencen hoy
-                  <?php endif; ?>
-                </span>
+                  </span>
+                <?php else: ?>
+                  <span class="dashboard-kpi-meta is-success">Al corriente</span>
+                <?php endif; ?>
               </div>
-            </article>
+            </a>
 
-            <article class="card dashboard-kpi-card">
+            <a href="fines.php" class="card dashboard-kpi-card">
               <header class="dashboard-kpi-header is-secondary">
-                <h2 class="dashboard-kpi-label">Recaudación de Multas</h2>
-                <span class="material-symbols-outlined dashboard-kpi-icon" aria-hidden="true">payments</span>
+                <span class="dashboard-kpi-title-group">
+                  <span class="material-symbols-outlined dashboard-kpi-icon" aria-hidden="true">payments</span>
+                  <h2 class="dashboard-kpi-label">Recaudación de Multas</h2>
+                </span>
+                <span class="material-symbols-outlined dashboard-kpi-arrow" aria-hidden="true">arrow_outward</span>
               </header>
               <div class="dashboard-kpi-body">
                 <p class="dashboard-kpi-value tabular-nums">$<?= number_format($kpis['collected_fines'], 2) ?></p>
-                <span class="dashboard-kpi-meta is-neutral tabular-nums">
-                  MXN · $<?= number_format($pageData->fineRatePerDay, 0) ?>/día
+                <?php if ($kpis['pending_fines'] > 0): ?>
+                  <span class="dashboard-kpi-meta is-error tabular-nums">
+                    $<?= number_format($kpis['pending_fines'], 2) ?> pendiente
+                  </span>
+                <?php else: ?>
+                  <span class="dashboard-kpi-meta is-success">Sin saldo pendiente</span>
+                <?php endif; ?>
+              </div>
+            </a>
+          </div>
+
+          <section class="dashboard-quick-strip" aria-label="Accesos rápidos de mostrador">
+            <a href="circulation.php" class="card quick-strip-link">
+              <span class="quick-strip-icon is-primary">
+                <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+              </span>
+              <span class="quick-strip-copy">
+                <span class="quick-strip-title">Registrar Préstamo</span>
+                <span class="quick-strip-sub">Salida rápida por matrícula y código</span>
+              </span>
+              <span class="material-symbols-outlined quick-strip-chevron" aria-hidden="true">chevron_right</span>
+            </a>
+
+            <a href="circulation.php?tab=return" class="card quick-strip-link">
+              <span class="quick-strip-icon is-secondary">
+                <span class="material-symbols-outlined" aria-hidden="true">assignment_return</span>
+              </span>
+              <span class="quick-strip-copy">
+                <span class="quick-strip-title">Registrar Devolución</span>
+                <span class="quick-strip-sub">Recepción y cálculo automático de mora</span>
+              </span>
+              <span class="material-symbols-outlined quick-strip-chevron" aria-hidden="true">chevron_right</span>
+            </a>
+
+            <a href="fines.php?status=Pendiente" class="card quick-strip-link">
+              <span class="quick-strip-icon is-error">
+                <span class="material-symbols-outlined" aria-hidden="true">payments</span>
+              </span>
+              <span class="quick-strip-copy">
+                <span class="quick-strip-title">Cobrar Multas Pendientes</span>
+                <span class="quick-strip-sub tabular-nums">
+                  <?php if ($kpis['pending_fines_count'] > 0): ?>
+                    <?= number_format($kpis['pending_fines_count']) ?> pendiente<?= $kpis['pending_fines_count'] === 1 ? '' : 's' ?> · $<?= number_format($kpis['pending_fines'], 2) ?> MXN
+                  <?php else: ?>
+                    Sin saldos pendientes por cobrar
+                  <?php endif; ?>
+                </span>
+              </span>
+              <span class="material-symbols-outlined quick-strip-chevron" aria-hidden="true">chevron_right</span>
+            </a>
+          </section>
+        </section>
+
+        <!-- Banda 2: Protagonista (Flujo de Circulación 8fr + Estado y Salud del Acervo 4fr) -->
+        <section aria-label="Panorama operativo y estado del acervo" class="dashboard-band-hero">
+          <article class="card dashboard-panel">
+            <header class="dashboard-panel-header">
+              <div>
+                <h2 class="dashboard-panel-title">Flujo de Circulación: Préstamos, Devoluciones y Retrasos</h2>
+                <p class="dashboard-panel-subtitle">
+                  <?= $escape($pageData->charts->circulationFlow['subtitle']) ?>
+                </p>
+              </div>
+              <div class="dashboard-legend" aria-label="Leyenda de flujo">
+                <span class="dashboard-legend-item">
+                  <span class="dashboard-legend-dot is-primary" aria-hidden="true"></span>
+                  <span>Préstamos</span>
+                </span>
+                <span class="dashboard-legend-item">
+                  <span class="dashboard-legend-dot is-secondary" aria-hidden="true"></span>
+                  <span>Devoluciones</span>
+                </span>
+                <span class="dashboard-legend-item">
+                  <span class="dashboard-legend-dot is-error" aria-hidden="true"></span>
+                  <span>Con retraso</span>
                 </span>
               </div>
-            </article>
-          </section>
-
-          <section class="card dashboard-panel" aria-label="Accesos rápidos de mostrador">
-            <header class="dashboard-panel-header">
-              <h2 class="dashboard-panel-title-sm">Accesos Rápidos de Mostrador</h2>
             </header>
-            <div class="quick-actions-body">
-              <a href="circulation.php" class="quick-action-link">
-                <span class="quick-action-copy">
-                  <span class="material-symbols-outlined quick-action-icon is-primary" aria-hidden="true">qr_code_scanner</span>
-                  <span class="quick-action-text">Registrar Préstamo</span>
-                </span>
-                <span class="material-symbols-outlined quick-action-chevron" aria-hidden="true">chevron_right</span>
-              </a>
-              <a href="circulation.php?tab=return" class="quick-action-link">
-                <span class="quick-action-copy">
-                  <span class="material-symbols-outlined quick-action-icon is-secondary" aria-hidden="true">assignment_return</span>
-                  <span class="quick-action-text">Registrar Devolución</span>
-                </span>
-                <span class="material-symbols-outlined quick-action-chevron" aria-hidden="true">chevron_right</span>
-              </a>
-              <a href="fines.php?status=Pendiente" class="quick-action-link">
-                <span class="quick-action-copy">
-                  <span class="material-symbols-outlined quick-action-icon is-error" aria-hidden="true">payments</span>
-                  <span class="quick-action-text">Cobrar Multa Pendiente</span>
-                </span>
-                <span class="material-symbols-outlined quick-action-chevron" aria-hidden="true">chevron_right</span>
-              </a>
-            </div>
-          </section>
-        </div>
 
-        <!-- Banda 2: Tabla de Préstamos Prioritarios + Dona Estado del Acervo -->
-        <div class="dashboard-band-mid">
+            <div class="flow-summary-strip" aria-label="Totales del periodo">
+              <div class="flow-summary-pill">
+                <span class="flow-summary-label">Salidas en periodo</span>
+                <strong class="flow-summary-value is-primary tabular-nums"><?= number_format($flowTotals['loans']) ?></strong>
+              </div>
+              <div class="flow-summary-pill">
+                <span class="flow-summary-label">Devoluciones</span>
+                <strong class="flow-summary-value is-secondary tabular-nums"><?= number_format($flowTotals['returns']) ?></strong>
+              </div>
+              <div class="flow-summary-pill">
+                <span class="flow-summary-label">Vencidos / Tardíos</span>
+                <strong class="flow-summary-value is-error tabular-nums"><?= number_format($flowTotals['overdue']) ?></strong>
+              </div>
+            </div>
+
+            <div class="dashboard-chart-body">
+              <div id="chart-circulation-flow" class="dashboard-chart-canvas is-hero"></div>
+            </div>
+          </article>
+
+          <article class="card dashboard-panel" aria-label="Estado del acervo">
+            <header class="dashboard-panel-header">
+              <div>
+                <h2 class="dashboard-panel-title">Estado del Acervo</h2>
+                <p class="dashboard-panel-subtitle">Disponibilidad y salud física</p>
+              </div>
+              <span class="badge badge-success tabular-nums">
+                <?= number_format($collectionStatus['available_percent'], 1) ?>% disponible
+              </span>
+            </header>
+
+            <div class="dashboard-chart-body is-centered">
+              <div id="chart-collection-status" class="dashboard-chart-canvas is-donut"></div>
+            </div>
+
+            <footer class="conservation-footer" aria-label="Salud física por estado de conservación">
+              <div class="conservation-header">
+                <span class="conservation-title">Salud física (conservación)</span>
+                <span class="conservation-total tabular-nums">
+                  <?= number_format($collectionStatus['damaged_count']) ?> dañado<?= $collectionStatus['damaged_count'] === 1 ? '' : 's' ?>
+                </span>
+              </div>
+
+              <div class="conservation-bar" role="img" aria-label="Distribución proporcional de conservación del acervo">
+                <?php foreach ($collectionStatus['conservation'] as $item): ?>
+                  <?php if ($item['percent'] > 0): ?>
+                    <span
+                      class="conservation-segment is-<?= $escape($item['tone']) ?>"
+                      style="width: <?= number_format($item['percent'], 1, '.', '') ?>%;"
+                      title="<?= $escape($item['label']) ?>: <?= $item['count'] ?> (<?= number_format($item['percent'], 1) ?>%)"
+                    ></span>
+                  <?php endif; ?>
+                <?php endforeach; ?>
+              </div>
+
+              <ul class="conservation-legend">
+                <?php foreach ($collectionStatus['conservation'] as $item): ?>
+                  <li class="conservation-legend-item">
+                    <span class="conservation-dot is-<?= $escape($item['tone']) ?>" aria-hidden="true"></span>
+                    <span class="conservation-label"><?= $escape($item['label']) ?></span>
+                    <strong class="conservation-count tabular-nums"><?= number_format($item['count']) ?></strong>
+                  </li>
+                <?php endforeach; ?>
+              </ul>
+            </footer>
+          </article>
+        </section>
+
+        <!-- Banda 3: Acción Inmediata (Préstamos Prioritarios 7fr) + Demanda por Categoría (5fr) -->
+        <section aria-label="Seguimiento prioritario y demanda por categoría" class="dashboard-band-bottom">
           <section class="card dashboard-panel" aria-label="Préstamos próximos a vencer o vencidos">
             <header class="dashboard-panel-header">
               <div>
                 <h2 class="dashboard-panel-title">Préstamos Próximos a Vencer o Vencidos</h2>
-                <p class="dashboard-panel-subtitle">Seguimiento prioritario para devolución en mostrador</p>
+                <p class="dashboard-panel-subtitle">Seguimiento prioritario para recepción en mostrador</p>
               </div>
               <a href="circulation.php?tab=return" class="dashboard-panel-link">Ir a Devoluciones</a>
             </header>
@@ -241,12 +382,13 @@ $chartsJson = json_encode(
                     <th scope="col">Ejemplar</th>
                     <th scope="col">Fecha límite</th>
                     <th scope="col">Estado</th>
+                    <th scope="col" class="col-action">Acción</th>
                   </tr>
                 </thead>
                 <tbody>
                   <?php if ($pageData->priorityLoans === []): ?>
                     <tr>
-                      <td colspan="4" class="table-empty">
+                      <td colspan="5" class="table-empty">
                         No hay préstamos activos pendientes de devolución en este momento.
                       </td>
                     </tr>
@@ -278,6 +420,11 @@ $chartsJson = json_encode(
                             <span><?= $escape($loan['status_label']) ?></span>
                           </span>
                         </td>
+                        <td class="col-action">
+                          <a href="<?= $escape($loan['return_url']) ?>" class="loan-return-action">
+                            Recibir
+                          </a>
+                        </td>
                       </tr>
                     <?php endforeach; ?>
                   <?php endif; ?>
@@ -286,61 +433,21 @@ $chartsJson = json_encode(
             </div>
           </section>
 
-          <article class="card dashboard-panel" aria-label="Estado del acervo">
+          <section class="card dashboard-panel" aria-label="Demanda por categoría">
             <header class="dashboard-panel-header">
               <div>
-                <h2 class="dashboard-panel-title">Estado del Acervo</h2>
-                <p class="dashboard-panel-subtitle">Distribución actual de ejemplares</p>
+                <h2 class="dashboard-panel-title">Demanda por Categoría</h2>
+                <p class="dashboard-panel-subtitle">Top categorías por volumen de préstamos</p>
               </div>
-              <span class="material-symbols-outlined dashboard-header-icon is-primary" aria-hidden="true">donut_large</span>
+              <span class="material-symbols-outlined dashboard-header-icon is-secondary" aria-hidden="true">category</span>
             </header>
             <div class="dashboard-chart-body is-centered">
-              <div id="chart-collection-status" class="dashboard-chart-canvas"></div>
-            </div>
-          </article>
-        </div>
-
-        <!-- Banda 3: Flujo de Circulación + Top 5 Libros Más Solicitados -->
-        <section aria-label="Gráficos operativos" class="dashboard-band-bottom">
-          <article class="card dashboard-panel">
-            <header class="dashboard-panel-header">
-              <div>
-                <h2 class="dashboard-panel-title">Flujo de Circulación: Préstamos vs. Devoluciones</h2>
-                <p class="dashboard-panel-subtitle">
-                  <?= $escape($pageData->charts->circulationFlow['subtitle']) ?>
-                </p>
-              </div>
-              <div class="dashboard-legend" aria-label="Leyenda de flujo">
-                <span class="dashboard-legend-item">
-                  <span class="dashboard-legend-dot is-primary" aria-hidden="true"></span>
-                  <span>Préstamos</span>
-                </span>
-                <span class="dashboard-legend-item">
-                  <span class="dashboard-legend-dot is-secondary" aria-hidden="true"></span>
-                  <span>Devoluciones</span>
-                </span>
-              </div>
-            </header>
-            <div class="dashboard-chart-body">
-              <div id="chart-circulation-flow" class="dashboard-chart-canvas"></div>
-            </div>
-          </article>
-
-          <section class="card dashboard-panel" aria-label="Libros más solicitados">
-            <header class="dashboard-panel-header">
-              <div>
-                <h2 class="dashboard-panel-title">Libros Más Solicitados</h2>
-                <p class="dashboard-panel-subtitle">Top 5 títulos con mayor demanda</p>
-              </div>
-              <span class="material-symbols-outlined dashboard-header-icon is-secondary" aria-hidden="true">trending_up</span>
-            </header>
-            <div class="dashboard-chart-body is-centered">
-              <?php if ($pageData->charts->topBooks['has_data']): ?>
-                <div id="chart-top-books" class="dashboard-chart-canvas is-compact"></div>
+              <?php if ($pageData->charts->categoryDemand['has_data']): ?>
+                <div id="chart-category-demand" class="dashboard-chart-canvas is-compact"></div>
               <?php else: ?>
                 <div class="dashboard-chart-empty">
                   <span class="material-symbols-outlined" aria-hidden="true">bar_chart</span>
-                  <p>Aún no hay préstamos registrados para generar el ranking de títulos.</p>
+                  <p>Aún no hay préstamos registrados para medir la demanda por categoría.</p>
                 </div>
               <?php endif; ?>
             </div>

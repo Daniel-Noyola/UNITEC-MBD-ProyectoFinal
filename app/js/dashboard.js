@@ -21,7 +21,7 @@
     var collectionChart = new ApexCharts(donutEl, {
       chart: {
         type: 'donut',
-        height: 260,
+        height: 220,
         fontFamily: 'Inter, sans-serif'
       },
       series: Array.isArray(collectionData.series) ? collectionData.series : [],
@@ -68,7 +68,8 @@
         position: 'bottom',
         fontSize: '12px',
         labels: { colors: '#475569' },
-        markers: { width: 8, height: 8, radius: 99 }
+        markers: { width: 8, height: 8, radius: 99 },
+        itemMargin: { horizontal: 8, vertical: 2 }
       },
       tooltip: {
         theme: 'light',
@@ -82,13 +83,14 @@
     collectionChart.render();
   }
 
-  // 2. Gráfica de Área: Flujo de Circulación (Préstamos vs. Devoluciones)
+  // 2. Gráfica Protagonista Mixta: Flujo de Circulación (Préstamos, Devoluciones y Retrasos)
   var flowEl = document.getElementById('chart-circulation-flow');
   var flowData = payload.circulationFlow || {};
   if (flowEl) {
     var loanSeries = Array.isArray(flowData.loans) ? flowData.loans : [];
     var returnSeries = Array.isArray(flowData.returns) ? flowData.returns : [];
-    var hasFlowValues = loanSeries.concat(returnSeries).some(function (value) {
+    var overdueSeries = Array.isArray(flowData.overdue) ? flowData.overdue : [];
+    var hasFlowValues = loanSeries.concat(returnSeries, overdueSeries).some(function (value) {
       return Number(value) > 0;
     });
 
@@ -109,27 +111,38 @@
 
     var circulationChart = new ApexCharts(flowEl, {
       chart: {
-        type: 'area',
-        height: 260,
+        type: 'line',
+        height: 285,
         fontFamily: 'Inter, sans-serif',
         toolbar: { show: false },
         zoom: { enabled: false }
       },
       series: [
-        { name: 'Préstamos', data: loanSeries },
-        { name: 'Devoluciones', data: returnSeries }
+        { name: 'Préstamos', type: 'area', data: loanSeries },
+        { name: 'Devoluciones', type: 'area', data: returnSeries },
+        { name: 'Con retraso', type: 'line', data: overdueSeries }
       ],
-      colors: ['#1e3a8a', '#0f766e'],
+      colors: ['#1e3a8a', '#0f766e', '#b91c1c'],
       dataLabels: { enabled: false },
-      stroke: { curve: 'smooth', width: 2.5 },
+      stroke: {
+        curve: 'smooth',
+        width: [2.5, 2.5, 2],
+        dashArray: [0, 0, 5]
+      },
       fill: {
-        type: 'gradient',
+        type: ['gradient', 'gradient', 'solid'],
+        opacity: [1, 1, 1],
         gradient: {
           shadeIntensity: 1,
           opacityFrom: 0.22,
           opacityTo: 0.02,
           stops: [0, 95, 100]
         }
+      },
+      markers: {
+        size: [0, 0, 3],
+        strokeWidth: 0,
+        hover: { sizeOffset: 2 }
       },
       xaxis: {
         categories: Array.isArray(flowData.categories) ? flowData.categories : [],
@@ -146,9 +159,11 @@
       legend: { show: false },
       tooltip: {
         theme: 'light',
+        shared: true,
+        intersect: false,
         y: {
           formatter: function (val) {
-            return val + ' ejemplares';
+            return Number(val).toLocaleString('es-MX') + ' ejemplares';
           }
         }
       }
@@ -156,25 +171,27 @@
     circulationChart.render();
   }
 
-  // 3. Gráfica de Barras Horizontales: Libros Más Solicitados
-  var topBooksEl = document.getElementById('chart-top-books');
-  var topBooksData = payload.topBooks || {};
-  if (topBooksEl && topBooksData.has_data) {
-    var fullTitles = Array.isArray(topBooksData.full_titles) ? topBooksData.full_titles : [];
-    var topBooksChart = new ApexCharts(topBooksEl, {
+  // 3. Gráfica de Barras Horizontales: Demanda por Categoría
+  var categoryEl = document.getElementById('chart-category-demand');
+  var categoryData = payload.categoryDemand || {};
+  if (categoryEl && categoryData.has_data) {
+    var fullNames = Array.isArray(categoryData.full_names) ? categoryData.full_names : [];
+    var activeCounts = Array.isArray(categoryData.active_counts) ? categoryData.active_counts : [];
+
+    var categoryChart = new ApexCharts(categoryEl, {
       chart: {
         type: 'bar',
-        height: 240,
+        height: 250,
         fontFamily: 'Inter, sans-serif',
         toolbar: { show: false }
       },
       series: [
         {
           name: 'Préstamos',
-          data: Array.isArray(topBooksData.counts) ? topBooksData.counts : []
+          data: Array.isArray(categoryData.loan_counts) ? categoryData.loan_counts : []
         }
       ],
-      colors: ['#1e3a8a'],
+      colors: ['#0f766e'],
       plotOptions: {
         bar: {
           horizontal: true,
@@ -191,7 +208,7 @@
         }
       },
       xaxis: {
-        categories: Array.isArray(topBooksData.categories) ? topBooksData.categories : [],
+        categories: Array.isArray(categoryData.categories) ? categoryData.categories : [],
         axisBorder: { show: false },
         axisTicks: { show: false },
         labels: {
@@ -219,16 +236,18 @@
         x: {
           formatter: function (val, opts) {
             var idx = opts && typeof opts.dataPointIndex === 'number' ? opts.dataPointIndex : -1;
-            return idx >= 0 && fullTitles[idx] ? fullTitles[idx] : val;
+            return idx >= 0 && fullNames[idx] ? fullNames[idx] : val;
           }
         },
         y: {
-          formatter: function (val) {
-            return val + ' préstamos';
+          formatter: function (val, opts) {
+            var idx = opts && typeof opts.dataPointIndex === 'number' ? opts.dataPointIndex : -1;
+            var active = idx >= 0 && typeof activeCounts[idx] === 'number' ? activeCounts[idx] : 0;
+            return Number(val).toLocaleString('es-MX') + ' préstamos (' + active + ' activos en calle)';
           }
         }
       }
     });
-    topBooksChart.render();
+    categoryChart.render();
   }
 })();
