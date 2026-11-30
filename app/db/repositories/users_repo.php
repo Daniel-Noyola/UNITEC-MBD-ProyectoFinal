@@ -162,7 +162,13 @@ function getUsersWithSolvency(
         $sql .= ' WHERE ' . implode(' AND ', $conditions);
     }
 
-    $sql .= " ORDER BY FIELD(u.estado, 'Activo', 'Suspendido', 'Baja'), u.id DESC";
+    $sql .= " ORDER BY
+                CASE u.estado
+                    WHEN 'Activo' THEN 1
+                    WHEN 'Suspendido' THEN 2
+                    ELSE 3
+                END,
+                u.id DESC";
 
     $statement = $pdo->prepare($sql);
     $statement->execute($params);
@@ -287,7 +293,7 @@ function getUserSolvencyDetails(int $userId): ?array
                     p.fecha_salida,
                     p.fecha_compromiso,
                     p.estado_prestamo,
-                    GREATEST(DATEDIFF(CURDATE(), p.fecha_compromiso), 0) AS days_overdue
+                    DATEDIFF(CURDATE(), p.fecha_compromiso) AS days_overdue
                  FROM prestamos p
                  INNER JOIN ejemplares e ON e.id = p.ejemplar_id
                  INNER JOIN libros l ON l.id = e.libro_id
@@ -303,7 +309,7 @@ function getUserSolvencyDetails(int $userId): ?array
     $overdueCount = 0;
 
     foreach ($loanRows as $loanRow) {
-        $daysOverdue = (int) $loanRow['days_overdue'];
+        $daysOverdue = max(0, (int) $loanRow['days_overdue']);
         $isOverdue = $loanRow['estado_prestamo'] === 'Vencido' || $daysOverdue > 0;
         if ($isOverdue) {
             $overdueCount++;

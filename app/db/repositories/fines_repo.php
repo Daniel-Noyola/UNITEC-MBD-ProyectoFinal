@@ -29,16 +29,26 @@ function formatFineFolio(int $fineId, string $generatedDate): string
 function getFinesSummaryMetrics(): array
 {
     $pdo = getDbConnection();
+    $today = new DateTimeImmutable('today');
+    $monthStart = $today->modify('first day of this month')->format('Y-m-d');
+    $monthEnd = $today->modify('last day of this month')->format('Y-m-d');
 
     $sql = "SELECT
                 COALESCE(SUM(CASE WHEN estado_pago = 'Pendiente' THEN monto_total ELSE 0 END), 0.00) AS pending_total,
                 COALESCE(SUM(CASE WHEN estado_pago = 'Pendiente' THEN 1 ELSE 0 END), 0) AS pending_count,
-                COALESCE(SUM(CASE WHEN estado_pago = 'Pagada' AND YEAR(fecha_generacion) = YEAR(CURDATE()) AND MONTH(fecha_generacion) = MONTH(CURDATE()) THEN monto_total ELSE 0 END), 0.00) AS collected_month_total,
-                COALESCE(SUM(CASE WHEN estado_pago = 'Pagada' AND YEAR(fecha_generacion) = YEAR(CURDATE()) AND MONTH(fecha_generacion) = MONTH(CURDATE()) THEN 1 ELSE 0 END), 0) AS collected_month_count,
+                COALESCE(SUM(CASE WHEN estado_pago = 'Pagada' AND fecha_generacion BETWEEN :month_start_1 AND :month_end_1 THEN monto_total ELSE 0 END), 0.00) AS collected_month_total,
+                COALESCE(SUM(CASE WHEN estado_pago = 'Pagada' AND fecha_generacion BETWEEN :month_start_2 AND :month_end_2 THEN 1 ELSE 0 END), 0) AS collected_month_count,
                 COALESCE(SUM(CASE WHEN estado_pago = 'Condonada' THEN 1 ELSE 0 END), 0) AS waived_count
             FROM multas";
 
-    $row = $pdo->query($sql)->fetch();
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([
+        'month_start_1' => $monthStart,
+        'month_end_1' => $monthEnd,
+        'month_start_2' => $monthStart,
+        'month_end_2' => $monthEnd,
+    ]);
+    $row = $stmt->fetch();
 
     if (!is_array($row)) {
         return [
@@ -253,7 +263,14 @@ function getFinesList(?string $search = null, ?string $statusFilter = null): arr
         $sql .= ' WHERE ' . implode(' AND ', $conditions);
     }
 
-    $sql .= " ORDER BY FIELD(m.estado_pago, 'Pendiente', 'Pagada', 'Condonada'), m.fecha_generacion DESC, m.id DESC";
+    $sql .= " ORDER BY
+                CASE m.estado_pago
+                    WHEN 'Pendiente' THEN 1
+                    WHEN 'Pagada' THEN 2
+                    ELSE 3
+                END,
+                m.fecha_generacion DESC,
+                m.id DESC";
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);

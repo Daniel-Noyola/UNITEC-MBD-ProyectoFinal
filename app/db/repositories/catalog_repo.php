@@ -262,7 +262,14 @@ function getBookWithCopies(int $bookId): ?array
                       estado_disponibilidad
                   FROM ejemplares
                   WHERE libro_id = :book_id
-                  ORDER BY FIELD(estado_disponibilidad, 'Disponible', 'Prestado', 'En Mantenimiento', 'Baja'), id ASC";
+                  ORDER BY
+                    CASE estado_disponibilidad
+                        WHEN 'Disponible' THEN 1
+                        WHEN 'Prestado' THEN 2
+                        WHEN 'En Mantenimiento' THEN 3
+                        ELSE 4
+                    END,
+                    id ASC";
 
     $copiesStmt = $pdo->prepare($copiesSql);
     $copiesStmt->execute(['book_id' => $bookId]);

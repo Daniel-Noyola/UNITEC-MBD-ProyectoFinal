@@ -36,7 +36,7 @@ function findUserForCirculation(string $identifier): ?array
 
     $pdo = getDbConnection();
 
-    $sql = "SELECT
+    $sql = 'SELECT
                 u.id,
                 u.tipo_id,
                 t.nombre_tipo,
@@ -45,32 +45,9 @@ function findUserForCirculation(string $identifier): ?array
                 u.matricula_num_emp,
                 u.nombre_completo,
                 u.correo,
-                u.estado,
-                COALESCE(p_stats.active_loans, 0) AS active_loans,
-                COALESCE(p_stats.overdue_loans, 0) AS overdue_loans,
-                COALESCE(m_stats.pending_fines_count, 0) AS pending_fines_count,
-                COALESCE(m_stats.pending_fines_amount, 0.00) AS pending_fines_amount
+                u.estado
             FROM usuarios u
             INNER JOIN tipos_usuario t ON t.id = u.tipo_id
-            LEFT JOIN (
-                SELECT
-                    usuario_id,
-                    COUNT(*) AS active_loans,
-                    SUM(CASE WHEN estado_prestamo = 'Vencido' OR fecha_compromiso < CURDATE() THEN 1 ELSE 0 END) AS overdue_loans
-                FROM prestamos
-                WHERE fecha_devolucion_real IS NULL
-                GROUP BY usuario_id
-            ) p_stats ON p_stats.usuario_id = u.id
-            LEFT JOIN (
-                SELECT
-                    p.usuario_id,
-                    COUNT(*) AS pending_fines_count,
-                    SUM(m.monto_total) AS pending_fines_amount
-                FROM multas m
-                INNER JOIN prestamos p ON p.id = m.prestamo_id
-                WHERE m.estado_pago = 'Pendiente'
-                GROUP BY p.usuario_id
-            ) m_stats ON m_stats.usuario_id = u.id
             WHERE u.matricula_num_emp = :exact_mat
                OR u.correo = :exact_email
                OR u.matricula_num_emp LIKE :like_mat
@@ -78,7 +55,7 @@ function findUserForCirculation(string $identifier): ?array
             ORDER BY
                 CASE WHEN u.matricula_num_emp = :order_mat THEN 0 ELSE 1 END,
                 u.id ASC
-            LIMIT 1";
+            LIMIT 1';
 
     $likePattern = '%' . $trimmed . '%';
     $stmt = $pdo->prepare($sql);
@@ -95,7 +72,7 @@ function findUserForCirculation(string $identifier): ?array
         return null;
     }
 
-    return buildCirculationUserPayload($row);
+    return hydrateCirculationUser($row);
 }
 
 /**
@@ -125,7 +102,7 @@ function findUserForCirculationById(int $userId): ?array
 {
     $pdo = getDbConnection();
 
-    $sql = "SELECT
+    $sql = 'SELECT
                 u.id,
                 u.tipo_id,
                 t.nombre_tipo,
@@ -134,40 +111,77 @@ function findUserForCirculationById(int $userId): ?array
                 u.matricula_num_emp,
                 u.nombre_completo,
                 u.correo,
-                u.estado,
-                COALESCE(p_stats.active_loans, 0) AS active_loans,
-                COALESCE(p_stats.overdue_loans, 0) AS overdue_loans,
-                COALESCE(m_stats.pending_fines_count, 0) AS pending_fines_count,
-                COALESCE(m_stats.pending_fines_amount, 0.00) AS pending_fines_amount
+                u.estado
             FROM usuarios u
             INNER JOIN tipos_usuario t ON t.id = u.tipo_id
-            LEFT JOIN (
-                SELECT
-                    usuario_id,
-                    COUNT(*) AS active_loans,
-                    SUM(CASE WHEN estado_prestamo = 'Vencido' OR fecha_compromiso < CURDATE() THEN 1 ELSE 0 END) AS overdue_loans
-                FROM prestamos
-                WHERE fecha_devolucion_real IS NULL
-                GROUP BY usuario_id
-            ) p_stats ON p_stats.usuario_id = u.id
-            LEFT JOIN (
-                SELECT
-                    p.usuario_id,
-                    COUNT(*) AS pending_fines_count,
-                    SUM(m.monto_total) AS pending_fines_amount
-                FROM multas m
-                INNER JOIN prestamos p ON p.id = m.prestamo_id
-                WHERE m.estado_pago = 'Pendiente'
-                GROUP BY p.usuario_id
-            ) m_stats ON m_stats.usuario_id = u.id
             WHERE u.id = :user_id
-            LIMIT 1";
+            LIMIT 1';
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute(['user_id' => $userId]);
     $row = $stmt->fetch();
 
-    return is_array($row) ? buildCirculationUserPayload($row) : null;
+    return is_array($row) ? hydrateCirculationUser($row) : null;
+}
+
+/**
+ * Consulta préstamos activos y multas pendientes únicamente del usuario encontrado.
+ *
+ * @param array<string, mixed> $userRow
+ * @return array{
+ *     id: int,
+ *     tipo_id: int,
+ *     nombre_tipo: string,
+ *     limite_libros: int,
+ *     dias_prestamo: int,
+ *     matricula_num_emp: string,
+ *     nombre_completo: string,
+ *     correo: string,
+ *     estado: string,
+ *     active_loans: int,
+ *     overdue_loans: int,
+ *     pending_fines_count: int,
+ *     pending_fines_amount: float,
+ *     remaining_quota: int,
+ *     is_eligible: bool,
+ *     block_reason: ?string,
+ *     solvency_status: string
+ * }
+ */
+function hydrateCirculationUser(array $userRow): array
+{
+    $pdo = getDbConnection();
+    $userId = (int) $userRow['id'];
+
+    $loansStmt = $pdo->prepare(
+        "SELECT
+            COUNT(*) AS active_loans,
+            COALESCE(SUM(CASE WHEN estado_prestamo = 'Vencido' OR fecha_compromiso < CURDATE() THEN 1 ELSE 0 END), 0) AS overdue_loans
+         FROM prestamos
+         WHERE usuario_id = :user_id
+           AND fecha_devolucion_real IS NULL"
+    );
+    $loansStmt->execute(['user_id' => $userId]);
+    $loanStats = $loansStmt->fetch() ?: [];
+
+    $finesStmt = $pdo->prepare(
+        "SELECT
+            COUNT(*) AS pending_fines_count,
+            COALESCE(SUM(m.monto_total), 0.00) AS pending_fines_amount
+         FROM multas m
+         INNER JOIN prestamos p ON p.id = m.prestamo_id
+         WHERE p.usuario_id = :user_id
+           AND m.estado_pago = 'Pendiente'"
+    );
+    $finesStmt->execute(['user_id' => $userId]);
+    $fineStats = $finesStmt->fetch() ?: [];
+
+    $userRow['active_loans'] = (int) ($loanStats['active_loans'] ?? 0);
+    $userRow['overdue_loans'] = (int) ($loanStats['overdue_loans'] ?? 0);
+    $userRow['pending_fines_count'] = (int) ($fineStats['pending_fines_count'] ?? 0);
+    $userRow['pending_fines_amount'] = (float) ($fineStats['pending_fines_amount'] ?? 0.0);
+
+    return buildCirculationUserPayload($userRow);
 }
 
 /**
@@ -508,6 +522,34 @@ function confirmLoansTransaction(int $userId, array $copyIds, int $librarianId):
 }
 
 /**
+ * Consulta base compartida para préstamos activos pendientes de devolución.
+ */
+function getActiveLoansBaseSql(): string
+{
+    return 'SELECT
+                p.id AS loan_id,
+                p.usuario_id,
+                p.ejemplar_id,
+                e.codigo_inventario,
+                e.ubicacion_estante,
+                l.titulo,
+                l.portada_ruta,
+                u.nombre_completo AS nombre_usuario,
+                u.matricula_num_emp,
+                t.nombre_tipo,
+                p.fecha_salida,
+                p.fecha_compromiso,
+                p.estado_prestamo,
+                DATEDIFF(CURDATE(), p.fecha_compromiso) AS days_overdue
+            FROM prestamos p
+            INNER JOIN ejemplares e ON e.id = p.ejemplar_id
+            INNER JOIN libros l ON l.id = e.libro_id
+            INNER JOIN usuarios u ON u.id = p.usuario_id
+            INNER JOIN tipos_usuario t ON t.id = u.tipo_id
+            WHERE p.fecha_devolucion_real IS NULL';
+}
+
+/**
  * Busca un préstamo pendiente de devolución por código de inventario del ejemplar o folio numérico.
  *
  * @return ?array{
@@ -542,30 +584,10 @@ function findActiveLoanForReturn(string $query): ?array
 
     $pdo = getDbConnection();
 
-    $sql = "SELECT
-                p.id AS loan_id,
-                p.usuario_id,
-                p.ejemplar_id,
-                e.codigo_inventario,
-                e.ubicacion_estante,
-                l.titulo,
-                l.portada_ruta,
-                u.nombre_completo AS nombre_usuario,
-                u.matricula_num_emp,
-                t.nombre_tipo,
-                p.fecha_salida,
-                p.fecha_compromiso,
-                p.estado_prestamo,
-                GREATEST(DATEDIFF(CURDATE(), p.fecha_compromiso), 0) AS days_overdue
-            FROM prestamos p
-            INNER JOIN ejemplares e ON e.id = p.ejemplar_id
-            INNER JOIN libros l ON l.id = e.libro_id
-            INNER JOIN usuarios u ON u.id = p.usuario_id
-            INNER JOIN tipos_usuario t ON t.id = u.tipo_id
-            WHERE p.fecha_devolucion_real IS NULL
+    $sql = getActiveLoansBaseSql() . '
               AND (e.codigo_inventario = :exact_code OR p.id = :loan_id)
             ORDER BY p.id DESC
-            LIMIT 1";
+            LIMIT 1';
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute([
@@ -607,29 +629,9 @@ function getActiveLoansQueue(int $limit = 12): array
 {
     $pdo = getDbConnection();
 
-    $sql = "SELECT
-                p.id AS loan_id,
-                p.usuario_id,
-                p.ejemplar_id,
-                e.codigo_inventario,
-                e.ubicacion_estante,
-                l.titulo,
-                l.portada_ruta,
-                u.nombre_completo AS nombre_usuario,
-                u.matricula_num_emp,
-                t.nombre_tipo,
-                p.fecha_salida,
-                p.fecha_compromiso,
-                p.estado_prestamo,
-                GREATEST(DATEDIFF(CURDATE(), p.fecha_compromiso), 0) AS days_overdue
-            FROM prestamos p
-            INNER JOIN ejemplares e ON e.id = p.ejemplar_id
-            INNER JOIN libros l ON l.id = e.libro_id
-            INNER JOIN usuarios u ON u.id = p.usuario_id
-            INNER JOIN tipos_usuario t ON t.id = u.tipo_id
-            WHERE p.fecha_devolucion_real IS NULL
+    $sql = getActiveLoansBaseSql() . '
             ORDER BY p.fecha_compromiso ASC, p.id DESC
-            LIMIT :row_limit";
+            LIMIT :row_limit';
 
     $stmt = $pdo->prepare($sql);
     $stmt->bindValue(':row_limit', $limit, PDO::PARAM_INT);
@@ -664,7 +666,7 @@ function getActiveLoansQueue(int $limit = 12): array
  */
 function buildActiveLoanPayload(array $row): array
 {
-    $daysOverdue = (int) $row['days_overdue'];
+    $daysOverdue = max(0, (int) $row['days_overdue']);
     $estimatedFine = round($daysOverdue * FINE_RATE_PER_DAY, 2);
 
     return [
@@ -708,7 +710,7 @@ function confirmReturnTransaction(int $loanId, string $condition, int $librarian
                 id,
                 ejemplar_id,
                 fecha_compromiso,
-                GREATEST(DATEDIFF(CURDATE(), fecha_compromiso), 0) AS days_overdue
+                DATEDIFF(CURDATE(), fecha_compromiso) AS days_overdue
              FROM prestamos
              WHERE id = :loan_id
                AND fecha_devolucion_real IS NULL
@@ -723,7 +725,7 @@ function confirmReturnTransaction(int $loanId, string $condition, int $librarian
         }
 
         $copyId = (int) $loanRow['ejemplar_id'];
-        $daysOverdue = (int) $loanRow['days_overdue'];
+        $daysOverdue = max(0, (int) $loanRow['days_overdue']);
         $fineAmount = round($daysOverdue * FINE_RATE_PER_DAY, 2);
 
         $updateLoanStmt = $pdo->prepare(
