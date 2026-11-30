@@ -34,6 +34,20 @@ if (!isset($_SESSION['circulation_loan_copies']) || !is_array($_SESSION['circula
     $_SESSION['circulation_loan_copies'] = [];
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    $keepLoanState = !empty($_SESSION['circulation_keep_loan_state']);
+    unset($_SESSION['circulation_keep_loan_state']);
+
+    $referer = (string) ($_SERVER['HTTP_REFERER'] ?? '');
+    $fromCirculation = $referer !== '' && str_contains($referer, 'circulation.php');
+
+    // Al entrar al mostrador desde otro módulo o de forma directa, inicia limpio sin usuario precargado.
+    if (!$keepLoanState && !$fromCirculation) {
+        unset($_SESSION['circulation_loan_user_id']);
+        $_SESSION['circulation_loan_copies'] = [];
+    }
+}
+
 $flash = consumeFlashMessage();
 $dbError = null;
 
@@ -71,6 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
             }
+            $_SESSION['circulation_keep_loan_state'] = true;
             header('Location: ' . $buildCirculationUrl('loan'));
             exit;
         }
@@ -118,6 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            $_SESSION['circulation_keep_loan_state'] = true;
             header('Location: ' . $buildCirculationUrl('loan'));
             exit;
         }
@@ -130,6 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     static fn (int $id): bool => $id > 0 && $id !== $removeId
                 )
             );
+            $_SESSION['circulation_keep_loan_state'] = true;
             header('Location: ' . $buildCirculationUrl('loan'));
             exit;
         }
@@ -154,6 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $result = confirmLoansTransaction($sessionUserId, $copyIds, $currentLibrarian['id']);
             if (!$result['ok']) {
                 setFlashMessage('error', $result['error'] ?? 'No fue posible confirmar el préstamo.');
+                $_SESSION['circulation_keep_loan_state'] = true;
                 header('Location: ' . $buildCirculationUrl('loan'));
                 exit;
             }

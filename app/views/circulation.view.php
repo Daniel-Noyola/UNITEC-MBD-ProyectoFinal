@@ -198,7 +198,7 @@ $selectedReturnLoan = $pageData->returns->selectedLoan;
                   <span class="step-hint">Matrícula o No. Empleado</span>
                 </header>
 
-                <form method="post" action="<?= $escape($pageData->actions->loanTabUrl) ?>" class="inline-lookup-form">
+                <form method="post" action="<?= $escape($pageData->actions->loanTabUrl) ?>" class="inline-lookup-form" autocomplete="off">
                   <input type="hidden" name="csrf_token" value="<?= $escape($pageData->csrfToken) ?>">
                   <input type="hidden" name="action" value="lookup_user">
                   <div class="lookup-input-wrap">
@@ -209,6 +209,7 @@ $selectedReturnLoan = $pageData->returns->selectedLoan;
                       value="<?= $escape($pageData->loan->userQuery) ?>"
                       class="field-input lookup-input tabular-nums"
                       placeholder="Ej. 20230418, DOC-1042 o nombre..."
+                      autocomplete="off"
                       required
                     >
                   </div>
@@ -290,7 +291,7 @@ $selectedReturnLoan = $pageData->returns->selectedLoan;
                     && $selectedUser['is_eligible']
                     && $cartCount < $selectedUser['remaining_quota'];
                 ?>
-                <form method="post" action="<?= $escape($pageData->actions->loanTabUrl) ?>" class="inline-lookup-form">
+                <form method="post" action="<?= $escape($pageData->actions->loanTabUrl) ?>" class="inline-lookup-form" autocomplete="off">
                   <input type="hidden" name="csrf_token" value="<?= $escape($pageData->csrfToken) ?>">
                   <input type="hidden" name="action" value="add_copy">
                   <div class="lookup-input-wrap">
@@ -300,6 +301,7 @@ $selectedReturnLoan = $pageData->returns->selectedLoan;
                       name="inventory_code"
                       class="field-input lookup-input tabular-nums"
                       placeholder="Escanee o escriba código de inventario (ej. EJ-2026-00001)"
+                      autocomplete="off"
                       <?= $canAddCopy ? '' : 'disabled' ?>
                       required
                     >
