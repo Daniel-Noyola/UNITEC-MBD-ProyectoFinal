@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Barra superior y navegación horizontal compartida para vistas autenticadas.
  *
  * Variables esperadas en el ámbito que la incluye:
- * @var string $activeNav Ruta activa ('dashboard'|'circulation'|'catalog'|'users'|'fines'|'librarians')
+ * @var string $activeNav Ruta activa ('dashboard'|'circulation'|'catalog'|'users'|'fines'|'reports'|'librarians')
  * @var array{id: int, num_empleado: string, nombre_completo: string, correo: string} $currentLibrarian
  */
 $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
@@ -16,6 +16,7 @@ $navItems = [
     ['key' => 'catalog', 'label' => 'Catálogo y Ejemplares', 'href' => 'catalog.php', 'icon' => 'menu_book'],
     ['key' => 'users', 'label' => 'Padrón de Usuarios', 'href' => 'users.php', 'icon' => 'group'],
     ['key' => 'fines', 'label' => 'Sanciones y Multas', 'href' => 'fines.php', 'icon' => 'receipt_long'],
+    ['key' => 'reports', 'label' => 'Reportes', 'href' => 'reports.php', 'icon' => 'analytics'],
     ['key' => 'librarians', 'label' => 'Bibliotecarios', 'href' => 'librarians.php', 'icon' => 'admin_panel_settings'],
 ];
 ?>
