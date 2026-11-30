@@ -30,13 +30,17 @@ $dbError = null;
 $kpis = [
     'active_loans' => 0,
     'new_loans_in_period' => 0,
+    'returns_in_period' => 0,
     'available_copies' => 0,
     'total_copies' => 0,
     'available_percent' => 0.0,
     'overdue_users' => 0,
     'overdue_loans' => 0,
     'due_today_loans' => 0,
+    'due_next_3_days' => 0,
     'collected_fines' => 0.0,
+    'pending_fines' => 0.0,
+    'pending_fines_count' => 0,
     'period_label' => 'hoy',
 ];
 $priorityLoans = [];
@@ -45,26 +49,42 @@ $collectionStatus = [
     'series' => [0, 0, 0],
     'colors' => ['#15803d', '#1e3a8a', '#b45309'],
     'total' => 0,
+    'available_count' => 0,
+    'available_percent' => 0.0,
+    'damaged_count' => 0,
+    'conservation' => [
+        ['label' => 'Excelente', 'count' => 0, 'percent' => 0.0, 'tone' => 'success'],
+        ['label' => 'Bueno', 'count' => 0, 'percent' => 0.0, 'tone' => 'primary'],
+        ['label' => 'Regular', 'count' => 0, 'percent' => 0.0, 'tone' => 'warning'],
+        ['label' => 'Dañado', 'count' => 0, 'percent' => 0.0, 'tone' => 'error'],
+    ],
 ];
 $circulationFlow = [
     'subtitle' => 'Actividad reciente en mostrador (corte a Hoy)',
     'categories' => [],
     'loans' => [],
     'returns' => [],
+    'overdue' => [],
+    'totals' => [
+        'loans' => 0,
+        'returns' => 0,
+        'overdue' => 0,
+    ],
 ];
-$topBooks = [
+$categoryDemand = [
     'categories' => [],
-    'full_titles' => [],
-    'counts' => [],
+    'full_names' => [],
+    'loan_counts' => [],
+    'active_counts' => [],
     'has_data' => false,
 ];
 
 try {
-    $kpis = getDashboardKpis($activeRange);
-    $priorityLoans = getPriorityLoans(6);
     $collectionStatus = getCollectionStatusDistribution();
+    $kpis = getDashboardKpis($activeRange, $collectionStatus);
+    $priorityLoans = getPriorityLoans(6);
     $circulationFlow = getCirculationFlowByRange($activeRange);
-    $topBooks = getTopRequestedBooks(5);
+    $categoryDemand = getCategoryDemand(6);
 } catch (Throwable $exception) {
     $dbError = 'No fue posible consultar los indicadores del dashboard. Verifique la conexión con MySQL.';
 }
@@ -98,7 +118,7 @@ $pageData = (object) [
     'charts' => (object) [
         'collectionStatus' => $collectionStatus,
         'circulationFlow' => $circulationFlow,
-        'topBooks' => $topBooks,
+        'categoryDemand' => $categoryDemand,
     ],
 ];
 

@@ -33,87 +33,104 @@ function resolveDashboardDateBounds(string $range): array
 }
 
 /**
- * Obtiene los 4 indicadores clave de monitoreo operativo para la banda superior del dashboard.
+ * Obtiene los indicadores clave de monitoreo operativo para la banda superior del dashboard.
  *
+ * @param ?array{available_count?: int, total?: int, available_percent?: float} $collectionSummary
  * @return array{
  *     active_loans: int,
  *     new_loans_in_period: int,
+ *     returns_in_period: int,
  *     available_copies: int,
  *     total_copies: int,
  *     available_percent: float,
  *     overdue_users: int,
  *     overdue_loans: int,
  *     due_today_loans: int,
+ *     due_next_3_days: int,
  *     collected_fines: float,
+ *     pending_fines: float,
+ *     pending_fines_count: int,
  *     period_label: string
  * }
  */
-function getDashboardKpis(string $range = 'hoy'): array
+function getDashboardKpis(string $range = 'hoy', ?array $collectionSummary = null): array
 {
     $bounds = resolveDashboardDateBounds($range);
     $pdo = getDbConnection();
 
-    $loansSql = 'SELECT
-                    COUNT(CASE WHEN fecha_devolucion_real IS NULL THEN 1 END) AS active_loans,
-                    COUNT(CASE WHEN fecha_salida BETWEEN :start_date AND :end_date THEN 1 END) AS new_loans_in_period,
-                    COUNT(CASE WHEN fecha_devolucion_real IS NULL AND (estado_prestamo = \'Vencido\' OR fecha_compromiso < CURDATE()) THEN 1 END) AS overdue_loans,
-                    COUNT(CASE WHEN fecha_devolucion_real IS NULL AND fecha_compromiso = CURDATE() THEN 1 END) AS due_today_loans
-                 FROM prestamos';
+    $loansSql = "SELECT
+                    SUM(CASE WHEN fecha_devolucion_real IS NULL THEN 1 ELSE 0 END) AS active_loans,
+                    SUM(CASE WHEN fecha_salida BETWEEN :loan_start AND :loan_end THEN 1 ELSE 0 END) AS new_loans_in_period,
+                    SUM(CASE WHEN fecha_devolucion_real IS NOT NULL AND fecha_devolucion_real BETWEEN :return_start AND :return_end THEN 1 ELSE 0 END) AS returns_in_period,
+                    SUM(CASE WHEN fecha_devolucion_real IS NULL AND (estado_prestamo = 'Vencido' OR fecha_compromiso < CURDATE()) THEN 1 ELSE 0 END) AS overdue_loans,
+                    SUM(CASE WHEN fecha_devolucion_real IS NULL AND fecha_compromiso = CURDATE() THEN 1 ELSE 0 END) AS due_today_loans,
+                    SUM(CASE WHEN fecha_devolucion_real IS NULL AND fecha_compromiso > CURDATE() AND fecha_compromiso <= DATE_ADD(CURDATE(), INTERVAL 3 DAY) THEN 1 ELSE 0 END) AS due_next_3_days
+                 FROM prestamos";
 
     $loansStmt = $pdo->prepare($loansSql);
     $loansStmt->execute([
-        'start_date' => $bounds['start_date'],
-        'end_date' => $bounds['end_date'],
+        'loan_start' => $bounds['start_date'],
+        'loan_end' => $bounds['end_date'],
+        'return_start' => $bounds['start_date'],
+        'return_end' => $bounds['end_date'],
     ]);
     $loansRow = $loansStmt->fetch() ?: [];
 
-    $copiesSql = "SELECT
-                    COUNT(*) AS total_copies,
-                    COALESCE(SUM(CASE WHEN estado_disponibilidad = 'Disponible' THEN 1 ELSE 0 END), 0) AS available_copies
-                  FROM ejemplares";
-    $copiesRow = $pdo->query($copiesSql)->fetch() ?: [];
+    // Reutiliza el resumen del acervo si ya fue consultado en la misma petición.
+    if (
+        is_array($collectionSummary)
+        && isset($collectionSummary['available_count'], $collectionSummary['total'], $collectionSummary['available_percent'])
+    ) {
+        $totalCopies = (int) $collectionSummary['total'];
+        $availableCopies = (int) $collectionSummary['available_count'];
+        $availablePercent = (float) $collectionSummary['available_percent'];
+    } else {
+        $copiesSql = "SELECT
+                        COUNT(*) AS total_copies,
+                        SUM(CASE WHEN estado_disponibilidad = 'Disponible' THEN 1 ELSE 0 END) AS available_copies
+                      FROM ejemplares";
+        $copiesRow = $pdo->query($copiesSql)->fetch() ?: [];
 
-    $totalCopies = (int) ($copiesRow['total_copies'] ?? 0);
-    $availableCopies = (int) ($copiesRow['available_copies'] ?? 0);
-    $availablePercent = $totalCopies > 0
-        ? round(($availableCopies / $totalCopies) * 100, 1)
-        : 0.0;
+        $totalCopies = (int) ($copiesRow['total_copies'] ?? 0);
+        $availableCopies = (int) ($copiesRow['available_copies'] ?? 0);
+        $availablePercent = $totalCopies > 0
+            ? round(($availableCopies / $totalCopies) * 100, 1)
+            : 0.0;
+    }
 
-    $delinquentSql = "SELECT COUNT(DISTINCT user_id) AS overdue_users
-                      FROM (
-                          SELECT usuario_id AS user_id
-                          FROM prestamos
-                          WHERE fecha_devolucion_real IS NULL
-                            AND (estado_prestamo = 'Vencido' OR fecha_compromiso < CURDATE())
-                          UNION
-                          SELECT p.usuario_id AS user_id
-                          FROM multas m
-                          INNER JOIN prestamos p ON p.id = m.prestamo_id
-                          WHERE m.estado_pago = 'Pendiente'
-                      ) delinquent_users";
+    $delinquentSql = "SELECT COUNT(DISTINCT p.usuario_id) AS overdue_users
+                      FROM prestamos p
+                      LEFT JOIN multas m ON m.prestamo_id = p.id
+                      WHERE (p.fecha_devolucion_real IS NULL AND (p.estado_prestamo = 'Vencido' OR p.fecha_compromiso < CURDATE()))
+                         OR m.estado_pago = 'Pendiente'";
     $overdueUsers = (int) $pdo->query($delinquentSql)->fetchColumn();
 
-    $finesSql = "SELECT COALESCE(SUM(monto_total), 0.00) AS collected_fines
-                 FROM multas
-                 WHERE estado_pago = 'Pagada'
-                   AND fecha_generacion BETWEEN :fines_start AND :fines_end";
+    $finesSql = "SELECT
+                    COALESCE(SUM(CASE WHEN estado_pago = 'Pagada' AND fecha_generacion BETWEEN :fines_start AND :fines_end THEN monto_total ELSE 0 END), 0.00) AS collected_fines,
+                    COALESCE(SUM(CASE WHEN estado_pago = 'Pendiente' THEN monto_total ELSE 0 END), 0.00) AS pending_fines,
+                    SUM(CASE WHEN estado_pago = 'Pendiente' THEN 1 ELSE 0 END) AS pending_fines_count
+                 FROM multas";
     $finesStmt = $pdo->prepare($finesSql);
     $finesStmt->execute([
         'fines_start' => $bounds['start_date'],
         'fines_end' => $bounds['end_date'],
     ]);
-    $collectedFines = (float) $finesStmt->fetchColumn();
+    $finesRow = $finesStmt->fetch() ?: [];
 
     return [
         'active_loans' => (int) ($loansRow['active_loans'] ?? 0),
         'new_loans_in_period' => (int) ($loansRow['new_loans_in_period'] ?? 0),
+        'returns_in_period' => (int) ($loansRow['returns_in_period'] ?? 0),
         'available_copies' => $availableCopies,
         'total_copies' => $totalCopies,
         'available_percent' => $availablePercent,
         'overdue_users' => $overdueUsers,
         'overdue_loans' => (int) ($loansRow['overdue_loans'] ?? 0),
         'due_today_loans' => (int) ($loansRow['due_today_loans'] ?? 0),
-        'collected_fines' => $collectedFines,
+        'due_next_3_days' => (int) ($loansRow['due_next_3_days'] ?? 0),
+        'collected_fines' => (float) ($finesRow['collected_fines'] ?? 0.0),
+        'pending_fines' => (float) ($finesRow['pending_fines'] ?? 0.0),
+        'pending_fines_count' => (int) ($finesRow['pending_fines_count'] ?? 0),
         'period_label' => $bounds['period_label'],
     ];
 }
@@ -170,7 +187,9 @@ function getPriorityLoans(int $limit = 6): array
             $isOverdue = $daysUntilDue < 0 || (string) $row['estado_prestamo'] === 'Vencido';
 
             if ($isOverdue) {
-                $statusLabel = 'Vencido';
+                $statusLabel = $daysUntilDue < 0
+                    ? 'Vencido · ' . abs($daysUntilDue) . 'd'
+                    : 'Vencido';
                 $statusTone = 'error';
             } elseif ($daysUntilDue === 0) {
                 $statusLabel = 'Vence hoy';
@@ -179,7 +198,7 @@ function getPriorityLoans(int $limit = 6): array
                 $statusLabel = 'Mañana';
                 $statusTone = 'warning';
             } elseif ($daysUntilDue <= 3) {
-                $statusLabel = 'Por vencer';
+                $statusLabel = 'En ' . $daysUntilDue . ' días';
                 $statusTone = 'warning';
             } else {
                 $statusLabel = 'En plazo';
@@ -207,27 +226,37 @@ function getPriorityLoans(int $limit = 6): array
 }
 
 /**
- * Obtiene la distribución actual de ejemplares físicos para la gráfica de dona "Estado del Acervo".
+ * Obtiene la distribución actual de ejemplares físicos y su salud de conservación en una sola lectura.
  *
  * @return array{
  *     labels: list<string>,
  *     series: list<int>,
  *     colors: list<string>,
- *     total: int
+ *     total: int,
+ *     available_count: int,
+ *     available_percent: float,
+ *     damaged_count: int,
+ *     conservation: list<array{label: string, count: int, percent: float, tone: string}>
  * }
  */
 function getCollectionStatusDistribution(): array
 {
     $pdo = getDbConnection();
 
-    $sql = 'SELECT estado_disponibilidad, COUNT(*) AS total
+    $sql = 'SELECT estado_disponibilidad, estado_conservacion, COUNT(*) AS total
             FROM ejemplares
-            GROUP BY estado_disponibilidad';
+            GROUP BY estado_disponibilidad, estado_conservacion';
     $rows = $pdo->query($sql)->fetchAll();
 
     $counts = [];
+    $conservationCounts = [];
     foreach ($rows as $row) {
-        $counts[(string) $row['estado_disponibilidad']] = (int) $row['total'];
+        $qty = (int) $row['total'];
+        $availability = (string) $row['estado_disponibilidad'];
+        $conservation = (string) $row['estado_conservacion'];
+
+        $counts[$availability] = ($counts[$availability] ?? 0) + $qty;
+        $conservationCounts[$conservation] = ($conservationCounts[$conservation] ?? 0) + $qty;
     }
 
     $palette = [
@@ -250,22 +279,51 @@ function getCollectionStatusDistribution(): array
         }
     }
 
+    $total = array_sum($series);
+    $availableCount = $counts['Disponible'] ?? 0;
+    $availablePercent = $total > 0 ? round(($availableCount / $total) * 100, 1) : 0.0;
+
+    $conservationOrder = [
+        ['db' => 'Excelente', 'tone' => 'success'],
+        ['db' => 'Bueno', 'tone' => 'primary'],
+        ['db' => 'Regular', 'tone' => 'warning'],
+        ['db' => 'Dañado', 'tone' => 'error'],
+    ];
+
+    $conservationTotal = array_sum($conservationCounts);
+    $conservation = [];
+    foreach ($conservationOrder as $item) {
+        $count = $conservationCounts[$item['db']] ?? 0;
+        $conservation[] = [
+            'label' => $item['db'],
+            'count' => $count,
+            'percent' => $conservationTotal > 0 ? round(($count / $conservationTotal) * 100, 1) : 0.0,
+            'tone' => $item['tone'],
+        ];
+    }
+
     return [
         'labels' => $labels,
         'series' => $series,
         'colors' => $colors,
-        'total' => array_sum($series),
+        'total' => $total,
+        'available_count' => $availableCount,
+        'available_percent' => $availablePercent,
+        'damaged_count' => $conservationCounts['Dañado'] ?? 0,
+        'conservation' => $conservation,
     ];
 }
 
 /**
- * Obtiene la serie comparativa de préstamos vs. devoluciones según el periodo seleccionado.
+ * Obtiene la serie comparativa de préstamos, devoluciones y retrasos según el periodo seleccionado.
  *
  * @return array{
  *     subtitle: string,
  *     categories: list<string>,
  *     loans: list<int>,
- *     returns: list<int>
+ *     returns: list<int>,
+ *     overdue: list<int>,
+ *     totals: array{loans: int, returns: int, overdue: int}
  * }
  */
 function getCirculationFlowByRange(string $range = 'hoy'): array
@@ -274,80 +332,104 @@ function getCirculationFlowByRange(string $range = 'hoy'): array
     $normalized = $bounds['range'];
     $pdo = getDbConnection();
     $today = new DateTimeImmutable('today');
+    $todayStr = $today->format('Y-m-d');
 
     if ($normalized === 'mes') {
-        $monthStart = $today->modify('first day of this month')->format('Y-m-d');
-        $monthEnd = $today->modify('last day of this month')->format('Y-m-d');
+        $startDate = $today->modify('first day of this month')->format('Y-m-d');
+        $endDate = $today->modify('last day of this month')->format('Y-m-d');
+    } else {
+        $daysCount = $normalized === 'semana' ? 7 : 5;
+        $firstDay = $today->modify('-' . ($daysCount - 1) . ' days');
+        $startDate = $firstDay->format('Y-m-d');
+        $endDate = $todayStr;
+    }
 
-        $loansSql = 'SELECT LEAST(FLOOR((DAY(fecha_salida) - 1) / 7) + 1, 4) AS bucket, COUNT(*) AS total
-                     FROM prestamos
-                     WHERE fecha_salida BETWEEN :loan_start AND :loan_end
-                     GROUP BY bucket';
-        $loansStmt = $pdo->prepare($loansSql);
-        $loansStmt->execute(['loan_start' => $monthStart, 'loan_end' => $monthEnd]);
+    $sql = 'SELECT fecha_salida, fecha_compromiso, fecha_devolucion_real
+            FROM prestamos
+            WHERE (fecha_salida BETWEEN :loan_start AND :loan_end)
+               OR (fecha_devolucion_real BETWEEN :return_start AND :return_end)
+               OR (fecha_compromiso BETWEEN :overdue_start AND :overdue_end)';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([
+        'loan_start' => $startDate,
+        'loan_end' => $endDate,
+        'return_start' => $startDate,
+        'return_end' => $endDate,
+        'overdue_start' => $startDate,
+        'overdue_end' => $endDate,
+    ]);
+    $rows = $stmt->fetchAll();
 
-        $returnsSql = 'SELECT LEAST(FLOOR((DAY(fecha_devolucion_real) - 1) / 7) + 1, 4) AS bucket, COUNT(*) AS total
-                       FROM prestamos
-                       WHERE fecha_devolucion_real IS NOT NULL
-                         AND fecha_devolucion_real BETWEEN :return_start AND :return_end
-                       GROUP BY bucket';
-        $returnsStmt = $pdo->prepare($returnsSql);
-        $returnsStmt->execute(['return_start' => $monthStart, 'return_end' => $monthEnd]);
+    if ($normalized === 'mes') {
+        $loansByWeek = [1 => 0, 2 => 0, 3 => 0, 4 => 0];
+        $returnsByWeek = [1 => 0, 2 => 0, 3 => 0, 4 => 0];
+        $overdueByWeek = [1 => 0, 2 => 0, 3 => 0, 4 => 0];
 
-        $loansByWeek = [];
-        foreach ($loansStmt->fetchAll() as $row) {
-            $loansByWeek[(int) $row['bucket']] = (int) $row['total'];
+        $weekFromDate = static function (string $isoDate): int {
+            $day = (int) substr($isoDate, 8, 2);
+            return min(4, intdiv($day - 1, 7) + 1);
+        };
+
+        foreach ($rows as $row) {
+            $loanDate = (string) $row['fecha_salida'];
+            $dueDate = (string) $row['fecha_compromiso'];
+            $returnDate = $row['fecha_devolucion_real'] !== null ? (string) $row['fecha_devolucion_real'] : null;
+
+            if ($loanDate >= $startDate && $loanDate <= $endDate) {
+                $loansByWeek[$weekFromDate($loanDate)]++;
+            }
+            if ($returnDate !== null && $returnDate >= $startDate && $returnDate <= $endDate) {
+                $returnsByWeek[$weekFromDate($returnDate)]++;
+            }
+            if (
+                $dueDate >= $startDate
+                && $dueDate <= $endDate
+                && (($returnDate !== null && $returnDate > $dueDate) || ($returnDate === null && $dueDate < $todayStr))
+            ) {
+                $overdueByWeek[$weekFromDate($dueDate)]++;
+            }
         }
 
-        $returnsByWeek = [];
-        foreach ($returnsStmt->fetchAll() as $row) {
-            $returnsByWeek[(int) $row['bucket']] = (int) $row['total'];
-        }
-
-        $categories = ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4'];
-        $loans = [];
-        $returns = [];
-        for ($week = 1; $week <= 4; $week++) {
-            $loans[] = $loansByWeek[$week] ?? 0;
-            $returns[] = $returnsByWeek[$week] ?? 0;
-        }
+        $loans = array_values($loansByWeek);
+        $returns = array_values($returnsByWeek);
+        $overdue = array_values($overdueByWeek);
 
         return [
             'subtitle' => 'Totales semanales acumulados (Este mes)',
-            'categories' => $categories,
+            'categories' => ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4'],
             'loans' => $loans,
             'returns' => $returns,
+            'overdue' => $overdue,
+            'totals' => [
+                'loans' => array_sum($loans),
+                'returns' => array_sum($returns),
+                'overdue' => array_sum($overdue),
+            ],
         ];
     }
 
-    $daysCount = $normalized === 'semana' ? 7 : 5;
-    $firstDay = $today->modify('-' . ($daysCount - 1) . ' days');
-    $startDate = $firstDay->format('Y-m-d');
-    $endDate = $today->format('Y-m-d');
-
-    $loansSql = "SELECT DATE_FORMAT(fecha_salida, '%Y-%m-%d') AS day_key, COUNT(*) AS total
-                 FROM prestamos
-                 WHERE fecha_salida BETWEEN :loan_start AND :loan_end
-                 GROUP BY day_key";
-    $loansStmt = $pdo->prepare($loansSql);
-    $loansStmt->execute(['loan_start' => $startDate, 'loan_end' => $endDate]);
-
-    $returnsSql = "SELECT DATE_FORMAT(fecha_devolucion_real, '%Y-%m-%d') AS day_key, COUNT(*) AS total
-                   FROM prestamos
-                   WHERE fecha_devolucion_real IS NOT NULL
-                     AND fecha_devolucion_real BETWEEN :return_start AND :return_end
-                   GROUP BY day_key";
-    $returnsStmt = $pdo->prepare($returnsSql);
-    $returnsStmt->execute(['return_start' => $startDate, 'return_end' => $endDate]);
-
     $loansByDay = [];
-    foreach ($loansStmt->fetchAll() as $row) {
-        $loansByDay[(string) $row['day_key']] = (int) $row['total'];
-    }
-
     $returnsByDay = [];
-    foreach ($returnsStmt->fetchAll() as $row) {
-        $returnsByDay[(string) $row['day_key']] = (int) $row['total'];
+    $overdueByDay = [];
+
+    foreach ($rows as $row) {
+        $loanDate = (string) $row['fecha_salida'];
+        $dueDate = (string) $row['fecha_compromiso'];
+        $returnDate = $row['fecha_devolucion_real'] !== null ? (string) $row['fecha_devolucion_real'] : null;
+
+        if ($loanDate >= $startDate && $loanDate <= $endDate) {
+            $loansByDay[$loanDate] = ($loansByDay[$loanDate] ?? 0) + 1;
+        }
+        if ($returnDate !== null && $returnDate >= $startDate && $returnDate <= $endDate) {
+            $returnsByDay[$returnDate] = ($returnsByDay[$returnDate] ?? 0) + 1;
+        }
+        if (
+            $dueDate >= $startDate
+            && $dueDate <= $endDate
+            && (($returnDate !== null && $returnDate > $dueDate) || ($returnDate === null && $dueDate < $todayStr))
+        ) {
+            $overdueByDay[$dueDate] = ($overdueByDay[$dueDate] ?? 0) + 1;
+        }
     }
 
     $weekdayNames = [
@@ -363,6 +445,7 @@ function getCirculationFlowByRange(string $range = 'hoy'): array
     $categories = [];
     $loans = [];
     $returns = [];
+    $overdue = [];
 
     for ($offset = 0; $offset < $daysCount; $offset++) {
         $date = $firstDay->modify('+' . $offset . ' days');
@@ -381,6 +464,7 @@ function getCirculationFlowByRange(string $range = 'hoy'): array
         $categories[] = $label;
         $loans[] = $loansByDay[$key] ?? 0;
         $returns[] = $returnsByDay[$key] ?? 0;
+        $overdue[] = $overdueByDay[$key] ?? 0;
     }
 
     return [
@@ -390,35 +474,42 @@ function getCirculationFlowByRange(string $range = 'hoy'): array
         'categories' => $categories,
         'loans' => $loans,
         'returns' => $returns,
+        'overdue' => $overdue,
+        'totals' => [
+            'loans' => array_sum($loans),
+            'returns' => array_sum($returns),
+            'overdue' => array_sum($overdue),
+        ],
     ];
 }
 
 /**
- * Obtiene el Top N de títulos más solicitados en préstamo histórico.
+ * Obtiene las categorías temáticas con mayor volumen de préstamos y su actividad vigente.
  *
  * @return array{
  *     categories: list<string>,
- *     full_titles: list<string>,
- *     counts: list<int>,
+ *     full_names: list<string>,
+ *     loan_counts: list<int>,
+ *     active_counts: list<int>,
  *     has_data: bool
  * }
  */
-function getTopRequestedBooks(int $limit = 5): array
+function getCategoryDemand(int $limit = 6): array
 {
     $rowLimit = max(1, $limit);
     $pdo = getDbConnection();
 
     $sql = 'SELECT
-                l.id,
-                l.titulo,
-                a.nombre_autor,
-                COUNT(p.id) AS loan_count
+                c.id,
+                c.nombre_categoria,
+                COUNT(p.id) AS loan_count,
+                SUM(CASE WHEN p.fecha_devolucion_real IS NULL THEN 1 ELSE 0 END) AS active_count
             FROM prestamos p
             INNER JOIN ejemplares e ON e.id = p.ejemplar_id
             INNER JOIN libros l ON l.id = e.libro_id
-            INNER JOIN autores a ON a.id = l.autor_id
-            GROUP BY l.id, l.titulo, a.nombre_autor
-            ORDER BY loan_count DESC, l.titulo ASC
+            INNER JOIN categorias c ON c.id = l.categoria_id
+            GROUP BY c.id, c.nombre_categoria
+            ORDER BY loan_count DESC, c.nombre_categoria ASC
             LIMIT :row_limit';
 
     $stmt = $pdo->prepare($sql);
@@ -427,24 +518,27 @@ function getTopRequestedBooks(int $limit = 5): array
     $rows = $stmt->fetchAll();
 
     $categories = [];
-    $fullTitles = [];
-    $counts = [];
+    $fullNames = [];
+    $loanCounts = [];
+    $activeCounts = [];
 
     foreach ($rows as $row) {
-        $title = (string) $row['titulo'];
-        $shortTitle = mb_strlen($title, 'UTF-8') > 32
-            ? rtrim(mb_substr($title, 0, 31, 'UTF-8')) . '…'
-            : $title;
+        $name = (string) $row['nombre_categoria'];
+        $shortName = mb_strlen($name, 'UTF-8') > 24
+            ? rtrim(mb_substr($name, 0, 23, 'UTF-8')) . '…'
+            : $name;
 
-        $categories[] = $shortTitle;
-        $fullTitles[] = $title;
-        $counts[] = (int) $row['loan_count'];
+        $categories[] = $shortName;
+        $fullNames[] = $name;
+        $loanCounts[] = (int) $row['loan_count'];
+        $activeCounts[] = (int) $row['active_count'];
     }
 
     return [
         'categories' => $categories,
-        'full_titles' => $fullTitles,
-        'counts' => $counts,
-        'has_data' => $counts !== [],
+        'full_names' => $fullNames,
+        'loan_counts' => $loanCounts,
+        'active_counts' => $activeCounts,
+        'has_data' => $loanCounts !== [],
     ];
 }
